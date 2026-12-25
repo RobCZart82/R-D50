@@ -2,7 +2,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-import check
+from tools import check
 
 class InputTests(unittest.TestCase):
     def test_bad_rom(self):
