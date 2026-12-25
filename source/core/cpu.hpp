@@ -16,9 +16,111 @@ struct Cpu {
     }
     explicit Cpu(const Bus& b) : pc(b.resetVector()) {}
 
+    static constexpr unsigned DE = 12, HL = 14;
+    Word pair(unsigned index) const {
+        return registers[index] | (registers[index+1] << 8);
+    }
+    void setPair(unsigned index, Word value) {
+        registers[index] = Byte(value);
+        registers[index+1] = Byte(value >> 8);
+    }
+
+    // FE00..FEFF is the current flat internal RAM model. The short form
+    // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
+    std::optional<Byte> load(const Bus& b, Word address) const {
+        if ((address >> 8)==0xfe) return shortRam[Byte(address)];
+        return b.read(address);
+    }
+    bool store(Bus& b, Word address, Byte value) {
+        if ((address >> 8)!=0xfe) return b.write(address,value);
+        shortRam[Byte(address)] = value;
+        return true;
+    }
+
+    // NEC 78312A manual 10.6.15. One instruction per step, in bus order.
+    // On a missing mapping, retain completed transfers and retry at DE.
+    Status transfer(Bus& b, Byte mode) {
+        if (mode & ~0x30) return Status::unsupported;
+        const int stride = (mode & 0x10) ? -1 : 1;
+        const bool block = mode & 0x20;
+        do {
+            auto value = block ? load(b,pair(HL)) : std::optional<Byte>{registers[1]};
+            if (!value || !store(b,pair(DE),*value)) return Status::unmapped;
+            setPair(DE,pair(DE)+stride);
+            if (block) setPair(HL,pair(HL)+stride);
+        } while (--registers[2] != 0);
+        pc += 2;
+        return Status::ran;
+    }
+
     Status step(Bus& b) {
         auto op = b.read(pc);
         if (!op) return Status::unmapped;
+        if (*op==0x0a) { // MOV base16[A/B],A
+            auto mode=b.read(pc+1);
+            if (!mode) return Status::unmapped;
+            if (*mode!=0x90 && *mode!=0xb0) return Status::unsupported;
+            auto lo=b.read(pc+2), hi=b.read(pc+3);
+            if (!lo || !hi) return Status::unmapped;
+            const Byte index=registers[*mode==0x90 ? 1 : 3];
+            if (!store(b,Word((*lo | (*hi<<8))+index),registers[1]))
+                return Status::unmapped;
+            pc+=4;
+            return Status::ran;
+        }
+        if ((*op & 0xf0)==0xc0) { // INC/DEC r preserve CY
+            auto& reg=registers[*op & 7];
+            const bool carry=flags.carry;
+            reg=flags.apply((*op & 8) ? 2 : 0, reg, 1);
+            flags.carry=carry;
+            ++pc;
+            return Status::ran;
+        }
+        if ((*op & 0xf4)==0x44) { // INCW / DECW RP4..RP7
+            const unsigned index=2*(*op & 7);
+            setPair(index,pair(index)+((*op & 8) ? -1 : 1));
+            ++pc;
+            return Status::ran;
+        }
+        if (*op==0x34 || *op==0x35) { // POP/PUSH register pairs
+            auto mask=b.read(pc+1);
+            if (!mask) return Status::unmapped;
+            bool push=*op==0x35;
+            unsigned bytes=0;
+            for (int i=0;i<8;i++) if (*mask & (1u<<i)) bytes+=2;
+            if (bytes && (sp<0xc000 || sp>0xe000 ||
+                (push ? sp-0xc000u : 0xe000u-sp)<bytes)) return Status::stackFault;
+            for (int i=0;i<8;i++) {
+                int rp=push ? 7-i : i;
+                if (!(*mask & (1u<<rp))) continue;
+                if (push) {
+                    sp-=2;
+                    b.write(sp,registers[2*rp]);
+                    b.write(sp+1,registers[2*rp+1]);
+                } else {
+                    setPair(2*rp,*b.read(sp) | (*b.read(sp+1)<<8));
+                    sp+=2;
+                }
+            }
+            pc+=2;
+            return Status::ran;
+        }
+        if (*op==0x15) {
+            auto mode=b.read(pc+1);
+            return mode ? transfer(b,*mode) : Status::unmapped;
+        }
+        if ((*op & 0xf0)==0x50 && (*op & 6)!=6) {
+            const unsigned index=(*op & 1) ? HL : DE;
+            const Word address=pair(index);
+            if (*op & 8) {
+                auto value=load(b,address);
+                if (!value) return Status::unmapped;
+                registers[1]=*value;
+            } else if (!store(b,address,registers[1])) return Status::unmapped;
+            if (!(*op & 4)) setPair(index,address+((*op & 2) ? -1 : 1));
+            ++pc;
+            return Status::ran;
+        }
         if (*op == 0x56) { // RET
             if (sp < 0xc000 || sp > 0xdffe) return Status::stackFault;
             pc = *b.read(sp) | (*b.read(sp+1) << 8);
