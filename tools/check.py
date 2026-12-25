@@ -27,4 +27,4 @@ if __name__=='__main__':
     data=load(sys.argv[1])
     print('IC25 + IC22 v2.22 + IC30 OK:',len(data),'bytes',flush=True)
     print('Optional SVGs:',list(artwork(root/'artwork/d50')),flush=True)
-    subprocess.run([root/'build'/'probe',*sys.argv[2:]],input=data,check=True)
+    raise SystemExit(subprocess.run([root/'build'/'probe',*sys.argv[2:]],input=data).returncode)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(RD50 VERSION 0.4.0 LANGUAGES CXX)
+project(RD50 VERSION 0.5.0 LANGUAGES CXX)
 
 add_library(rd50_core INTERFACE)
 target_compile_features(rd50_core INTERFACE cxx_std_17)
@@ -10,7 +10,7 @@ target_link_libraries(probe PRIVATE rd50_core)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(suite IN ITEMS core alu memory)
+    foreach(suite IN ITEMS core alu memory addressing)
         add_executable(${suite}_tests tests/${suite}_tests.cpp)
         target_link_libraries(${suite}_tests PRIVATE rd50_core)
         add_test(NAME ${suite} COMMAND ${suite}_tests)

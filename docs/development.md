@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-25 — 0.5.0 Absolute addressing
+
+- **Change.** Added absolute accumulator reads/writes, short byte and word moves and exchanges, and a DI/EI latch. Interrupt delivery is still absent. The probe now distinguishes an unselected instruction bank from an unmapped absolute data access. See the [source index](sources.md).
+- **Verification.** Four CTest suites and two Python tests passed on macOS. Both 2.22 reset mappings stop at PC 0xADD5, SP 0xDFF9 after 6,090 steps without a bank. Forcing bank 4 reaches PC 0xADD8 after 6,092 steps and attempts a write to 0xE702. Bank 6 encounters an unsupported opcode at 0xADD5 after 6,090 steps. SP remains 0xDFF9.
+- **Next experiment.** Trace the board chip selects for 0xE702 and the port bits controlling the bank window. A forced bank is a diagnostic hypothesis. Do not silently accept peripheral writes.
+
 ## 2026-12-25 — 0.4.0 RAM initialization
 
 - **Change.** Implemented MOVM and MOVBK in both directions, indirect byte transfers, indexed accumulator stores, register INC/DEC, pointer INCW/DECW and register-pair stack operations. Reference: NEC µPD78312A User Manual §10.6.15, p. 10-212. A zero C performs 256 transfers. Each block counts as one instruction.
@@ -32,9 +38,3 @@ Original plan: validate short addressing and port readback for OR at 23E1, model
 ## 2026-12-25 — 0.1 – D50Lab
 
 Initial memory mapping, optional artwork detection and offline ROM identification.
-
-## References
-
-- [Board mapping and ROM identifiers](https://github.com/mamedev/mame/blob/master/src/mame/roland/roland_d50.cpp)
-- [NEC instruction decoding reference](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3d.cpp)
-- [NEC documentation](https://bitsavers.trailing-edge.com/components/nec/uPD783xx/) – verify A-series differences before relying on peripheral behaviour.

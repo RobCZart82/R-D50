@@ -10,7 +10,7 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 | [source/cli](source/cli) | Bounded reset trace executable |
 | [tools](tools) | Local ROM and SVG input checks |
 | [tests](tests) | C++ and Python tests with synthetic data |
-| [docs](docs) | [Development log](docs/development.md) and engineering notes |
+| [docs](docs) | [Development log](docs/development.md) and [engineering sources](docs/sources.md) |
 | [archive](archive) | Earlier source snapshots and milestone results |
 
 ## Build and test
@@ -39,4 +39,4 @@ Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name
 
 See [development log](docs/development.md) for limitations and milestones.
 
-The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.4.0 completes the first memory fills and stops at 0x5EBB in both local reset traces.
+The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

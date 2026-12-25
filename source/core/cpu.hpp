@@ -9,6 +9,8 @@ enum class Status { ran, unsupported, unmapped, stackFault };
 struct Cpu {
     Word pc, sp = 0;
     Flags flags;
+    bool interruptsEnabled=false; // latch only, no interrupt delivery yet
+    std::optional<Word> unmappedData;
     Memory<256> sfr{}, shortRam{};
     Memory<16> registers{}; // single bank until PSW selection is implemented
     Byte& shortByte(Byte addr) {
@@ -54,8 +56,37 @@ struct Cpu {
     }
 
     Status step(Bus& b) {
+        unmappedData.reset();
         auto op = b.read(pc);
         if (!op) return Status::unmapped;
+        if (*op==0x4a || *op==0x4b) {
+            interruptsEnabled=(*op==0x4b);
+            ++pc;
+            return Status::ran;
+        }
+        if (*op==0x1a || *op==0x1b || *op==0x1c) { // short word and AX
+            auto addr=b.read(pc+1);
+            if (!addr) return Status::unmapped;
+            if (*addr & 1) return Status::unsupported;
+            Word old=shortByte(*addr) | (shortByte(*addr+1)<<8);
+            if (*op!=0x1c) {
+                shortByte(*addr)=registers[0];
+                shortByte(*addr+1)=registers[1];
+            }
+            if (*op!=0x1a) setPair(0,old);
+            pc+=2;
+            return Status::ran;
+        }
+        if (*op==0x20 || *op==0x21 || *op==0x22) {
+            auto addr=b.read(pc+1);
+            if (!addr) return Status::unmapped;
+            auto& target=shortByte(*addr);
+            Byte old=target;
+            if (*op!=0x20) target=registers[1];
+            if (*op!=0x22) registers[1]=old;
+            pc+=2;
+            return Status::ran;
+        }
         if (*op==0x0a) { // MOV base16[A/B],A
             auto mode=b.read(pc+1);
             if (!mode) return Status::unmapped;
@@ -178,7 +209,23 @@ struct Cpu {
             else sfr[*hi] |= mask;
             break;
         }
-        case 0x09: { // protected WDM/STBC write
+        case 0x09: {
+            if (*lo==0xf0 || *lo==0xf1) { // absolute MOV A,!addr16 and reverse
+                auto upper=b.read(next);
+                if (!upper) return Status::unmapped;
+                Word target=*hi | (*upper<<8);
+                if (*lo==0xf0) {
+                    auto data=load(b,target);
+                    if (!data) { unmappedData=target; return Status::unmapped; }
+                    registers[1]=*data;
+                } else if (!store(b,target,registers[1])) {
+                    unmappedData=target;
+                    return Status::unmapped;
+                }
+                ++next;
+                break;
+            }
+            // Protected WDM/STBC write
             if (*lo != 0x42 && *lo != 0x44) return Status::unsupported;
             auto value = b.read(next);
             if (!value) return Status::unmapped;
