@@ -1,5 +1,6 @@
 # Engineering notes
 
+- [Source index](sources.md) — hardware manuals, code references and reuse notes.
 - [Development log](development.md) — dated changes, tests and unresolved hardware questions.
 - [Milestone archive](../archive/README.md) — source snapshots.
 - [Build and local trace](../README.md#build-and-test) — commands for reproducing results.

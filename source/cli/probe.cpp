@@ -11,9 +11,17 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
-    if (argc==2 && std::string_view(argv[1])=="--mirror")
-        std::copy_n(b.firmware.begin(), b.internal.size(), b.internal.begin());
-    else if (argc!=1) return 2;
+    for (int i=1;i<argc;++i) {
+        std::string_view arg(argv[i]);
+        if (arg=="--mirror") {
+            std::copy_n(b.firmware.begin(), b.internal.size(), b.internal.begin());
+        } else if (arg=="--bank" && ++i<argc) {
+            std::string_view bank(argv[i]);
+            if (bank.size()!=1 || bank[0]<'0' || bank[0]>'7') return 2;
+            b.bank=bank[0]-'0';
+            std::cout << "Forced bank (experimental): " << bank << '\n';
+        } else return 2;
+    }
     d50::Cpu cpu(b);
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
@@ -22,6 +30,9 @@ int main(int argc, char** argv) {
         if (i>=64 && result==d50::Status::ran) continue;
         std::cout << "PC=" << std::setw(4) << start << " SP=" << std::setw(4) << stack;
         if (result!=d50::Status::ran) {
+            if (cpu.unmappedData) std::cout << " data=" << std::setw(4) << *cpu.unmappedData;
+            if (!b.bank && start>=0x8000 && start<0xc000)
+                std::cout << " bank=unselected";
             std::cout << " stop=" << (result==d50::Status::unsupported ? "unsupported" :
                  result==d50::Status::unmapped ? "unmapped" : "stack fault")
                       << " steps=" << std::dec << i << '\n';
