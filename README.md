@@ -27,3 +27,5 @@ The loader identifies IC25, IC22 version 2.22 and IC30 by size and SHA-1, indepe
 Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name.svg, rear_maker.svg and rear_model.svg. Only basic SVG detection exists.
 
 See [development log](docs/development.md) for limitations and milestones.
+
+The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.3.0 reaches the first memory fill in local testing.

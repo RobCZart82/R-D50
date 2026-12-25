@@ -1,12 +1,18 @@
 # Development log
 
+## 0.3.0 – arithmetic and startup delay
+
+Both local 2.22 traces reach PC 2255, SP DFFB after 5,819 instructions. Most steps are repeated DBNZ delay iterations. Execution stops before MOVM [DE+],A. Next verify its counter, RAM mapping and interruption semantics in the NEC manual.
+
+Immediate ALU operations now target A or short addresses. Added relative branches, carry/zero conditions, DBNZ B/C and MOVW register-pair loads. Tests cover 655,360 arithmetic input combinations, branch direction, wrapping decrement and register pair mapping. RSS is assumed zero. Logical flag behavior and SFR readback remain provisional. Port reads use the last latched value.
+
 ## 0.2.0 – reset path
 
 The first two instructions at IC25:0351 and the alternative IC22:07B9 both write 07 to MM and branch to 2000. A further branch reaches 20D9. Both runs set SP to DFFF and reach 23E1 after 27 steps with SP=DFFB. These are local observations using the 2.22 archive. Neither confirms the physical reset mapping.
 
 Implemented a diagnostic subset of MOV, MOVW, BR, CALL, RET and SFR bit operations. The work RAM stack is bounded. Register writes only latch data. Peripheral side effects, timing, interrupts, bank switching via ports and PSW register-bank selection remain unimplemented. Unhandled instructions stop before advancing PC. The two traces are not cycle-accurate.
 
-Next: validate short addressing and port readback for OR at 23E1, model flags, then trace peripheral writes. Follow with LCD and panel input, SysEx bank loading, LA32 DSP and effects, then an Apple Silicon VST3 target for REAPER. AU, CLAP and standalone are later targets.
+Original plan: validate short addressing and port readback for OR at 23E1, model flags, then trace peripheral writes. Follow with LCD and panel input, SysEx bank loading, LA32 DSP and effects, then an Apple Silicon VST3 target for REAPER. AU, CLAP and standalone are later targets.
 
 ## 0.1 – D50Lab
 
