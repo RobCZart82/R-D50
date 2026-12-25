@@ -1,0 +1,13 @@
+*
+!*/
+!.gitignore
+!*.hpp
+!*.cpp
+!*.py
+!*.md
+!CMakeLists.txt
+!.github/workflows/*.yml
+build/
+ROMs/
+artwork/
+__pycache__/

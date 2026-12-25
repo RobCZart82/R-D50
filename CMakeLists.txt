@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(RD50 VERSION 0.2.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(probe probe.cpp)
+enable_testing()
+add_executable(core_tests tests.cpp)
+add_test(NAME core COMMAND core_tests)
