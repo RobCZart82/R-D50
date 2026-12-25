@@ -22,6 +22,18 @@ Reviewed 2026-12-25. This is a research index. No third-party code or data was i
 | [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) · [license](https://github.com/steinbergmedia/vst3sdk/blob/master/LICENSE.txt) | MIT | Plug-in entry points, MIDI events and host validation. |
 | [CLAP](https://github.com/free-audio/clap) · [license](https://github.com/free-audio/clap/blob/main/LICENSE) | MIT | Optional host adapter, parameter and event APIs. |
 
+## D-50 implementation review (pinned revisions)
+
+**Firmware analysis — fm1-d50.** Start with the [v1.06 investigation](https://github.com/mwedmark/fm1-d50/blob/ad78244a2cb2378caf2af5f51b437212ab51b92b/docs/D50-FIRMWARE.md) and [bank-aware analysis script](https://github.com/mwedmark/fm1-d50/blob/ad78244a2cb2378caf2af5f51b437212ab51b92b/tools/d50_dasm/analyze.py). Compare file offsets before comparing CPU addresses. For the 0x8000–0xBFFF window, their bank 2 corresponds to our selectors 4/5, and bank 3 to 6/7. Thus PC 0xADD5 maps to file 0xADD5 or 0xEDD5. This describes the two mappings only. The selector wiring remains unverified. Their reset vector and MIDI routine addresses must be rechecked against 2.22. The [audio wrapper](https://github.com/mwedmark/fm1-d50/blob/ad78244a2cb2378caf2af5f51b437212ab51b92b/d50/d50.cpp) targets the FM-1. Review [application terms](https://github.com/mwedmark/fm1-d50/blob/ad78244a2cb2378caf2af5f51b437212ab51b92b/LICENSE) separately from the [bundled PicoFaceD5 license](https://github.com/mwedmark/fm1-d50/blob/ad78244a2cb2378caf2af5f51b437212ab51b92b/third_party/picofaced5/LICENSE).
+
+**PCM and SysEx — Di-111.** The [D-50 backend](https://github.com/luginf/di-111-synth/blob/dff5d8a8871061f4402e1eca2387bddebb3c1e78/d50/README.md) implements synthesis independently of the D-50 CPU. The [D-110 firmware path](https://github.com/luginf/di-111-synth/blob/dff5d8a8871061f4402e1eca2387bddebb3c1e78/docs/architecture.md) uses a different CPU. Its LA32 register addresses are not evidence for the D-50 peripheral at 0xE702.
+
+- [PCM loader](https://github.com/luginf/di-111-synth/blob/dff5d8a8871061f4402e1eca2387bddebb3c1e78/d50/D5RomLoader.cpp): combined chip CRC32 E2AED2D9 matches our local IC30. Compare split and combined input decoding, loop boundaries and tuning separately. Matching bytes alone do not validate the audio.
+- [SysEx parser](https://github.com/luginf/di-111-synth/blob/dff5d8a8871061f4402e1eca2387bddebb3c1e78/d50/D5SyxLoader.cpp) and [Fantasia notes](https://github.com/luginf/di-111-synth/blob/dff5d8a8871061f4402e1eca2387bddebb3c1e78/d50/fantasia.md): compare checksums and decoded parameters. Extract SysEx events from the local MIDI container before comparing bank data.
+- Both projects use PicoFaceD5. Agreement between these ports is not independent hardware validation. Check the [Di-111 license](https://github.com/luginf/di-111-synth/blob/dff5d8a8871061f4402e1eca2387bddebb3c1e78/LICENSE) and upstream component notices before any reuse.
+
+**Patch layout — DSynkant.** [Patch::dump](https://github.com/ngeiswei/dsynkant/blob/dc1bfa998f7c4532e87763a3a36068a6644e2397/src/dsynkant/set/patch.cpp) splits incoming data by address. [Voice](https://github.com/ngeiswei/dsynkant/blob/dc1bfa998f7c4532e87763a3a36068a6644e2397/src/dsynkant/engine/voice.cpp) forwards to two tones, but [Tone::audio_process](https://github.com/ngeiswei/dsynkant/blob/dc1bfa998f7c4532e87763a3a36068a6644e2397/src/dsynkant/engine/tone.cpp) is empty. The voice file specifies GPL-2.0-or-later. Use for layout comparisons only.
+
 ## Study before choosing a dependency
 
 | Project | Relevant material | Limit |
