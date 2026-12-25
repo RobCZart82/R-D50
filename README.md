@@ -2,6 +2,17 @@
 
 An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312G-022. This early CPU diagnostic has no playable plug-in, LCD or audio yet.
 
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| [source/core](source/core) | CPU, arithmetic and memory bus |
+| [source/cli](source/cli) | Bounded reset trace executable |
+| [tools](tools) | Local ROM and SVG input checks |
+| [tests](tests) | C++ and Python tests with synthetic data |
+| [docs](docs) | [Development log](docs/development.md) and engineering notes |
+| [archive](archive) | Earlier source snapshots and milestone results |
+
 ## Build and test
 
 Requires CMake 3.16+, C++17 and Python 3.9+. Run from the repository root with a single-configuration generator.
@@ -18,8 +29,8 @@ python3 -m unittest -v
 Use your own authorized D-50 archive outside this repository. No vendor data is included or required for tests.
 
 ```sh
-python3 check.py /path/to/d50.zip
-python3 check.py /path/to/d50.zip --mirror
+python3 tools/check.py /path/to/d50.zip
+python3 tools/check.py /path/to/d50.zip --mirror
 ```
 
 The loader identifies IC25, IC22 version 2.22 and IC30 by size and SHA-1, independently of names. The default uses the internal CPU image. The comparison mode maps the first 8 KiB of the external image instead. An unsupported instruction ends the bounded trace normally. This does not indicate a successful boot.
