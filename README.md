@@ -39,4 +39,4 @@ Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name
 
 See [development log](docs/development.md) for limitations and milestones.
 
-The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.3.0 reaches the first memory fill in local testing.
+The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.4.0 completes the first memory fills and stops at 0x5EBB in both local reset traces.

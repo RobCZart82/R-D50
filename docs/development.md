@@ -2,6 +2,13 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-25 — 0.4.0 RAM initialization
+
+- **Change.** Implemented MOVM and MOVBK in both directions, indirect byte transfers, indexed accumulator stores, register INC/DEC, pointer INCW/DECW and register-pair stack operations. Reference: NEC µPD78312A User Manual §10.6.15, p. 10-212. A zero C performs 256 transfers. Each block counts as one instruction.
+- **Verification.** Both local 2.22 mappings reached PC 0x5EBB, SP 0xDFF9 after 6,053 steps. The first fill at 0x2255 now completes. Three CTest suites and two Python tests passed on macOS. Synthetic coverage includes every fill length in both directions, ordered overlap, unmapped destinations, stack boundaries and pointer wrapping.
+- **Limits.** Internal FE00–FEFF is flat RAM pending register-bank alias validation. The block loop retains partial progress on a diagnostic mapping fault and does not model interrupt timing. Port values remain provisional. These traces do not establish hardware fidelity.
+- **Next.** Decode the stop at 0x5EBB and validate the memory-mapped peripheral accesses against the board documentation.
+
 ## 2026-12-25 — Repository layout
 
 - **Change.** Separated the emulator core, command-line probe, input tools and tests. The loader now runs from `tools/check.py` and still finds the build and artwork at the repository root.
