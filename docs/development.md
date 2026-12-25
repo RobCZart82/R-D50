@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-25 — D-50 source comparison
+
+Reviewed selected firmware-analysis, PCM, SysEx and voice paths in three projects. [Pinned sources](sources.md#d-50-implementation-review-pinned-revisions) record bank numbering, shared engine ancestry and validation limits. No code imports or changes to CPU behavior. Next compare the 2.22 bank selector against the schematic.
+
 ## 2026-12-25 — 0.5.0 Absolute addressing
 
 - **Change.** Added absolute accumulator reads/writes, short byte and word moves and exchanges, and a DI/EI latch. Interrupt delivery is still absent. The probe now distinguishes an unselected instruction bank from an unmapped absolute data access. See the [source index](sources.md).
