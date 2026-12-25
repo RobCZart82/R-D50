@@ -1,5 +1,5 @@
 #pragma once
-#include "bus.hpp"
+#include "alu.hpp"
 
 namespace d50 {
 using Word = std::uint16_t;
@@ -8,8 +8,9 @@ enum class Status { ran, unsupported, unmapped, stackFault };
 // Startup subset. SFR writes are latched, without peripheral side effects.
 struct Cpu {
     Word pc, sp = 0;
+    Flags flags;
     Memory<256> sfr{}, shortRam{};
-    Memory<8> registers{}; // single bank until PSW selection is implemented
+    Memory<16> registers{}; // single bank until PSW selection is implemented
     Byte& shortByte(Byte addr) {
         return addr < 0x20 ? sfr[addr] : shortRam[addr];
     }
@@ -29,6 +30,35 @@ struct Cpu {
             if (!imm) return Status::unmapped;
             registers[*op & 7] = *imm;
             pc += 2;
+            return Status::ran;
+        }
+        if ((*op & 0xf8)==0x60) { // MOVW rp,#word
+            auto low=b.read(pc+1), high=b.read(pc+2);
+            if (!low || !high) return Status::unmapped;
+            const unsigned index=(*op & 6) + ((*op & 1) << 3);
+            registers[index]=*low;
+            registers[index+1]=*high;
+            pc+=3;
+            return Status::ran;
+        }
+        if (*op==0x14 || *op==0x32 || *op==0x33 || (*op & 0xfc)==0x80) {
+            auto disp = b.read(pc+1);
+            if (!disp) return Status::unmapped;
+            bool taken = *op==0x14 || flags.branch(*op);
+            if (*op==0x32 || *op==0x33)
+                taken = --registers[*op & 3] != 0; // RSS=0, flags unaffected
+            pc += 2;
+            if (taken) pc += *disp < 128 ? *disp : int(*disp)-256;
+            return Status::ran;
+        }
+        if ((*op & 0xf8)==0x68 || (*op & 0xf8)==0xa8) {
+            const bool accumulator = *op >= 0xa8;
+            auto operand = b.read(pc+1);
+            auto value = accumulator ? operand : b.read(pc+2);
+            if (!operand || !value) return Status::unmapped;
+            Byte& dst = accumulator ? registers[1] : shortByte(*operand);
+            dst = flags.apply(*op & 7, dst, *value);
+            pc += accumulator ? 2 : 3;
             return Status::ran;
         }
         if (*op != 0x08 && *op != 0x09 && *op != 0x3a &&

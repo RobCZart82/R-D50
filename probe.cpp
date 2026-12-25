@@ -16,9 +16,11 @@ int main(int argc, char** argv) {
     else if (argc!=1) return 2;
     d50::Cpu cpu(b);
     std::cout << std::hex << std::setfill('0');
-    for (unsigned i=0;i<512;++i) {
-        std::cout << "PC=" << std::setw(4) << cpu.pc << " SP=" << std::setw(4) << cpu.sp;
+    for (unsigned i=0;i<65536;++i) {
+        const auto start = cpu.pc, stack = cpu.sp;
         auto result=cpu.step(b);
+        if (i>=64 && result==d50::Status::ran) continue;
+        std::cout << "PC=" << std::setw(4) << start << " SP=" << std::setw(4) << stack;
         if (result!=d50::Status::ran) {
             std::cout << " stop=" << (result==d50::Status::unsupported ? "unsupported" :
                  result==d50::Status::unmapped ? "unmapped" : "stack fault")
@@ -27,5 +29,6 @@ int main(int argc, char** argv) {
         }
         std::cout << '\n';
     }
+    std::cerr << "Execution limit reached (65536 steps)\n";
     return 3;
 }
