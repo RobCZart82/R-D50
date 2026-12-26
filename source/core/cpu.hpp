@@ -11,6 +11,7 @@ struct Cpu {
     Flags flags;
     bool interruptsEnabled=false; // latch only, no interrupt delivery yet
     std::optional<Word> unmappedData;
+    std::optional<Byte> attemptedWrite;
     Memory<256> sfr{}, shortRam{};
     Memory<16> registers{}; // single bank until PSW selection is implemented
     Byte& shortByte(Byte addr) {
@@ -57,6 +58,7 @@ struct Cpu {
 
     Status step(Bus& b) {
         unmappedData.reset();
+        attemptedWrite.reset();
         auto op = b.read(pc);
         if (!op) return Status::unmapped;
         if (*op==0x4a || *op==0x4b) {
@@ -219,6 +221,7 @@ struct Cpu {
                     if (!data) { unmappedData=target; return Status::unmapped; }
                     registers[1]=*data;
                 } else if (!store(b,target,registers[1])) {
+                    attemptedWrite=registers[1];
                     unmappedData=target;
                     return Status::unmapped;
                 }

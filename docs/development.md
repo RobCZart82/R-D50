@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-26 — Isolate two startup writes
+
+- **Change.** Report read direction or attempted write value for unmapped absolute MOV. Optional `--trace-e7` logs and discards writes only at 0xE702 and 0xE703. Reads remain unmapped.
+- **Verification.** Four C++ suites and five Python tests passed. Forced bank 4 still stops at PC 0xADD8 on a zero write to 0xE702 after 6,092 steps. With tracing enabled, both reset mappings wrote zero to 0xE702 then 0xE703 and stopped at PC 0xAE61, SP 0xDFF7 on a zero write to 0xF800 after 6,101 steps.
+- **Limits and next step.** These are forced-bank experiments. Check board address decoding for all three addresses and the bank selector before modeling device effects.
+
 ## 2026-12-26 — PCM layouts and IC22 offsets
 
 Accepted combined and split PCM images and added the IC22 file offset to probe stops where mapped. Four C++ and five Python tests passed. A local reverse-order split ZIP produced byte-identical input. Both reset modes still stop at PC 0xADD5 without a selector. Forced selector 4 reaches an unmapped read at 0xE702. Next, trace the selector wiring before assigning a default. No external code or ROMs imported.

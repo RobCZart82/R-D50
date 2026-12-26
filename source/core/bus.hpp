@@ -30,10 +30,14 @@ struct Bus {
         if (a < 0xe000) return work[a - 0xc000];
         return {}; // unmapped or not implemented
     }
+    // Diagnostic sink only. No readback or peripheral state is inferred.
+    void (*traceE7Write)(std::uint16_t, Byte) = nullptr;
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
         else if (a >= 0x8000 && a < 0xc000 && bank && *bank < 2)
             tones[*bank*0x4000 + a-0x8000] = v;
+        else if (traceE7Write && (a == 0xe702 || a == 0xe703))
+            traceE7Write(a, v);
         else return false;
         return true;
     }

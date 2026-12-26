@@ -34,6 +34,23 @@ int main() {
     CHECK(cpu.unmappedData==0 && !bus.internal[0]);
     CHECK(run({9,0xf0,0,0x80})==Status::unmapped && cpu.unmappedData==0x8000);
     CHECK(cpu.pair(0)==0x8754);
+    CHECK(run({9,0xf1,2,0xe7})==Status::unmapped && cpu.unmappedData==0xe702);
+    CHECK(cpu.attemptedWrite==0x87);
+    static unsigned count, lastAddress, lastValue;
+    bus.traceE7Write=[](Word address, Byte value) {
+        ++count;
+        lastAddress=address;
+        lastValue=value;
+    };
+    for (Byte low : {2,3}) {
+        CHECK(run({9,0xf1,low,0xe7})==Status::ran && cpu.pc==0x104);
+        CHECK(!cpu.attemptedWrite);
+        CHECK(lastAddress==0xe700u+low && lastValue==0x87 && !cpu.unmappedData);
+        CHECK(run({9,0xf0,low,0xe7})==Status::unmapped);
+    }
+    CHECK(!bus.write(0xe701,0) && !bus.write(0xe704,0) && count==2);
+    bus.traceE7Write=nullptr;
+    CHECK(!bus.write(0xe703,0));
     bus.bank=4;
     bus.firmware[0x8000]=0xcd;
     CHECK(run({9,0xf0,0,0x80})==Status::ran && !cpu.unmappedData);
