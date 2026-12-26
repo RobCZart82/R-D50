@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-26 — Trace repeated F8 initialization
+
+- **Board evidence.** D-50 Service Notes, sheet 17, shows IC28 (HG61H25B18F) connected to the CPU address bus and peripheral select lines. The drawing alone does not establish its internal decode or the bank selector.
+- **Experiment.** Added a bounded, opt-in trace of ordered zero writes at 0xF800–0xF804. With bank 4 both reset mappings produced three passes (15 writes) then stopped at PC 0xADF9, SP 0xDFF9, reading 0xF9BF after 6,575 steps. E7-only still stops after 6,101 steps. Four CTest suites and five Python tests passed.
+- **Next.** Trace how the firmware consumes the read before assigning device semantics. No read value or bank selection is assumed by default.
+
 ## 2026-12-26 — Isolate two startup writes
 
 - **Change.** Report read direction or attempted write value for unmapped absolute MOV. Optional `--trace-e7` logs and discards writes only at 0xE702 and 0xE703. Reads remain unmapped.

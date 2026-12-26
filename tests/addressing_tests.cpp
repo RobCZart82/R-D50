@@ -49,6 +49,18 @@ int main() {
         CHECK(run({9,0xf0,low,0xe7})==Status::unmapped);
     }
     CHECK(!bus.write(0xe701,0) && !bus.write(0xe704,0) && count==2);
+    CHECK(!bus.write(0xf800,0));
+    bus.traceF8Write=bus.traceE7Write;
+    CHECK(!bus.write(0xf801,0) && !bus.write(0xf800,1));
+    for (unsigned i=0; i<5; ++i) {
+        CHECK(run({9,0xf1,Byte(i),0xf8})==Status::unmapped);
+        CHECK(bus.write(0xf800+i,0) && !bus.read(0xf800+i));
+        CHECK(lastAddress==0xf800+i && lastValue==0 && count==3+i);
+        CHECK(!bus.write(0xf800+i,0));
+    }
+    CHECK(!bus.write(0xf805,0));
+    for (unsigned i=5; i<160; ++i) CHECK(bus.write(0xf800+i%5,0));
+    CHECK(!bus.write(0xf800,0) && count==162);
     bus.traceE7Write=nullptr;
     CHECK(!bus.write(0xe703,0));
     bus.bank=4;

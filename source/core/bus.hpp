@@ -32,13 +32,19 @@ struct Bus {
     }
     // Diagnostic sink only. No readback or peripheral state is inferred.
     void (*traceE7Write)(std::uint16_t, Byte) = nullptr;
+    // Bounded diagnostic for the five absolute stores at IC22 0xAE61.
+    void (*traceF8Write)(std::uint16_t, Byte) = nullptr;
+    unsigned f8Writes = 0;
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
         else if (a >= 0x8000 && a < 0xc000 && bank && *bank < 2)
             tones[*bank*0x4000 + a-0x8000] = v;
         else if (traceE7Write && (a == 0xe702 || a == 0xe703))
             traceE7Write(a, v);
-        else return false;
+        else if (traceF8Write && f8Writes < 32 * 5 && a == 0xf800 + f8Writes % 5 && v == 0) {
+            ++f8Writes;
+            traceF8Write(a, v);
+        } else return false;
         return true;
     }
     std::uint16_t resetVector() const { return internal[0] | (internal[1]<<8); }
