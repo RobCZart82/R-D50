@@ -44,8 +44,23 @@ def artwork(directory):
         if p.stat().st_size>2000000 or ET.parse(p).getroot().tag!='{http://www.w3.org/2000/svg}svg':
             raise ValueError(p)
         yield name
+
+def panel_marks(directory):
+    """Select each local SVG independently, falling back to shipped artwork."""
+    for name in ('maker','model','name','rear_maker','rear_model'):
+        filename = name + '.svg'
+        local = directory / filename
+        try:
+            if (local.is_file() and local.stat().st_size <= 2000000
+                    and ET.parse(local).getroot().tag == '{http://www.w3.org/2000/svg}svg'):
+                yield name, local
+                continue
+        except (OSError, ET.ParseError, LookupError, ValueError):
+            pass
+        yield name, root / 'assets/defaults/d50' / filename
+
 if __name__=='__main__':
     data=load(sys.argv[1])
     print('IC25 + IC22 v2.22 + IC30 OK:',len(data),'bytes',flush=True)
-    print('Optional SVGs:',list(artwork(root/'artwork/d50')),flush=True)
+    print('Selected SVGs:',dict(panel_marks(root/'artwork/d50')),flush=True)
     raise SystemExit(subprocess.run([root/'build'/'probe',*sys.argv[2:]],input=data).returncode)
