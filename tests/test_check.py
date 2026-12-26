@@ -23,3 +23,16 @@ class InputTests(unittest.TestCase):
             logo.write_text("<html/>")
             with self.assertRaises(ValueError):
                 list(check.artwork(folder))
+
+    def test_default_marks_and_partial_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            defaults = dict(check.panel_marks(directory))
+            self.assertEqual(len(defaults), 5)
+            self.assertEqual(set(defaults), set(check.artwork(check.root/'assets/defaults/d50')))
+            for file in defaults.values():
+                self.assertTrue(check.ET.parse(file).getroot().findall('{http://www.w3.org/2000/svg}path'))
+            (directory/'model.svg').write_text('<svg')
+            custom = directory/'maker.svg'
+            custom.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+            self.assertEqual(dict(check.panel_marks(directory)), dict(defaults, maker=custom))

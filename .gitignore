@@ -11,3 +11,4 @@ build/
 ROMs/
 artwork/
 __pycache__/
+!assets/defaults/d50/*.svg

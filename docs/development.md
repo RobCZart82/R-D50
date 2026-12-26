@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-26 — Replaceable default marks
+
+Added five original vector marks with outlined lettering for the dark panel. The probe selects loose overrides independently and keeps the bundled mark for missing or malformed XML. Six Python tests passed, including a mixed valid and broken override. Plugin rendering, installed paths and ZIP discovery remain pending.
+
 ## 2026-12-26 — Panel design decision
 
 Recorded the [D-50 panel and local artwork plan](panel.md). The instrument should remain recognizable without optional branding. Confirmed all five slot names against the input checker. Rendering and ZIP support remain future work.

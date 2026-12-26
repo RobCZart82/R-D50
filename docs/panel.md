@@ -1,6 +1,6 @@
 # R-D50 panel and optional artwork
 
-Design target agreed on 2026-12-26. The current tool only detects loose SVG files. The plugin renderer and ZIP loader are planned.
+Design target agreed on 2026-12-26. The input tool selects optional loose SVGs and bundled defaults per slot. The plugin renderer and ZIP loader are planned.
 
 ## Front panel
 
@@ -19,6 +19,12 @@ Use the Lemus approach of optional, user-supplied graphics. Ship a neutral R-D50
 | `name.svg` | Instrument description |
 | `rear_maker.svg` | Rear manufacturer mark |
 | `rear_model.svg` | Rear model mark |
+
+## Replacing marks in a development checkout
+
+Copy any of the five files from [the default set](../assets/defaults/d50/) into `artwork/d50/` at the repository root. Edit that copy or replace it with a graphic you have permission to use. Keep the filename and use a transparent background with light lettering. Remove the local copy to restore the default. Local overrides are ignored by Git. The tool checks file size and the SVG root only. It does not validate rendering.
+
+The proposed installed macOS path is `~/Library/Application Support/R-D50/artwork/d50/`. It is not active yet.
 
 Proposed discovery order per slot is a loose file under `artwork/d50/`, then a root entry in `artwork/d50.zip`, then the built-in neutral label. Preserve aspect ratio. A bad or missing image affects only its own slot. Validate size and SVG content before rendering, disable scripts and external references, and keep file access off the audio thread.
 

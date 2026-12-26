@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 126 14" width="1260" height="140">
+  <path transform="translate(2 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 0V10H7"/>
+  <path transform="translate(13 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M3.5 0V10"/>
+  <path transform="translate(24 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 10V0L7 10V0"/>
+  <path transform="translate(35 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M7 0H0V10H7M0 5H6"/>
+  <path transform="translate(46 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 10L3.5 0L7 10M1.4 6H5.6"/>
+  <path transform="translate(57 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 10V0H5Q7 0 7 2V3Q7 5 5 5H0M3 5L7 10"/>
+  <path transform="translate(73 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M7 0H2Q0 0 0 2V3Q0 5 2 5H5Q7 5 7 7V8Q7 10 5 10H0"/>
+  <path transform="translate(84 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 0L3.5 5L7 0M3.5 5V10"/>
+  <path transform="translate(95 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 10V0L7 10V0"/>
+  <path transform="translate(106 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 0H7M3.5 0V10"/>
+  <path transform="translate(117 2)" fill="none" stroke="#F4F5FA" stroke-width="1" stroke-linejoin="round" stroke-linecap="square" d="M0 0V10M7 0V10M0 5H7"/>
+</svg>
