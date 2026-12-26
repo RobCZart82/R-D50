@@ -7,6 +7,7 @@
 
 int main(int argc, char** argv) {
     d50::Bus b;
+    bool forward=false;
     auto read = [](auto& block) {
         return bool(std::cin.read(reinterpret_cast<char*>(block.data()), block.size()));
     };
@@ -32,6 +33,8 @@ int main(int argc, char** argv) {
             if (parsed.ec!=std::errc{} || parsed.ptr!=end) return 2;
             b.f9bfSample=d50::Byte(value);
             std::cout << "Experimental F9BF sample armed: " << hex << '\n';
+        } else if (arg=="--forward-f9bf") {
+            forward=true;
         } else if (arg=="--mirror") {
             std::copy_n(b.firmware.begin(), b.internal.size(), b.internal.begin());
         } else if (arg=="--bank" && ++i<argc) {
@@ -41,12 +44,19 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
+    if (forward && !b.f9bfSample) return 2;
     d50::Cpu cpu(b);
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
         const auto start = cpu.pc, stack = cpu.sp;
         const auto sample=b.f9bfSample;
+        const auto expected=b.expectedForward;
         auto result=cpu.step(b);
+        if (expected && !b.expectedForward)
+            std::cout << "Experimental ignored F800 transfer PC=" << std::setw(4)
+                      << start << " value=" << std::setw(2) << unsigned(*expected) << '\n';
+        b.expectedForward.reset();
+        if (forward && sample && !b.f9bfSample) b.expectedForward=sample;
         if (sample && !b.f9bfSample)
             std::cout << "Injected F9BF read PC=" << std::setw(4) << start
                       << " value=" << std::setw(2) << unsigned(*sample) << '\n';

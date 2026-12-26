@@ -43,6 +43,8 @@ Use `--bank 4 --trace-f8-init` to include the E7 trace and discard up to 32 orde
 
 Append `--f9bf 5a` to `--bank 4 --trace-f8-init` to supply a single experimental byte on the first data read at 0xF9BF. Use exactly two hexadecimal digits. This ends F8 write tracing at that read to expose the next attempted write. No value is supplied by default.
 
+Add `--forward-f9bf` alongside `--f9bf 5a` to log and discard one matching write to 0xF800 during the instruction immediately following injection. No register state is inferred for the peripheral.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

@@ -87,6 +87,10 @@ int main() {
         CHECK(run({9,0xf0,0xbf,0xf9})==Status::ran && cpu.registers[1]==sample);
         CHECK(!bus.f9bfSample && !bus.traceF8Write);
         CHECK(run({9,0xf1,0,0xf8})==Status::unmapped && cpu.attemptedWrite==sample);
+        bus.expectedForward=Byte(sample);
+        CHECK(!bus.write(0xf801,sample) && !bus.write(0xf800,Byte(sample^1)));
+        CHECK(cpu.step(bus)==Status::ran && !bus.expectedForward);
+        CHECK(!bus.write(0xf800,sample));
         CHECK(run({9,0xf0,0xbf,0xf9})==Status::unmapped);
     }
     cpu.pc=0xdffd;

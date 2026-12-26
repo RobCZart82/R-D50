@@ -43,6 +43,8 @@ struct Bus {
         traceF8Write = nullptr;
         return sample;
     }
+    // Armed by the probe for exactly one instruction after an injected read.
+    std::optional<Byte> expectedForward;
     unsigned f8Writes = 0;
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
@@ -50,6 +52,8 @@ struct Bus {
             tones[*bank*0x4000 + a-0x8000] = v;
         else if (traceE7Write && (a == 0xe702 || a == 0xe703))
             traceE7Write(a, v);
+        else if (a == 0xf800 && expectedForward == v)
+            expectedForward.reset();
         else if (traceF8Write && f8Writes < 32 * 5 && a == 0xf800 + f8Writes % 5 && v == 0) {
             ++f8Writes;
             traceF8Write(a, v);

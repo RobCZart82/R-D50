@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Follow the first F9BF transfer
+
+Added an opt-in one-instruction write exception after sample injection. With bank 4 and F8 initialization tracing, samples 00, 5A and FF passed through PC 0xADFD and stopped at unsupported opcode 0xA3 at PC 0xAE01 after 6,577 steps. The second static pair remains unconfirmed. Four CTest suites and seven Python tests passed, including wrong address, wrong value and repeat rejection. Next verify the 0xA3 encoding against the CPU reference.
+
 ## 2026-12-27 — Compare absolute I/O sites
 
 Run `python3 tools/io_sites.py /path/to/d50.zip` to scan IC22 for absolute accumulator moves. The 2.22 image has six candidate reads from 0xF9BF and eight candidate writes to 0xF800. The adjacent pair at 0xAE4F and 0xAE53 resembles the traced pair at 0xADF9 and 0xADFD. Static matches may include data and miss indirect addressing. Next trace control flow to the second pair and compare register use. Seven Python tests and four CTest suites passed.
