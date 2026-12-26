@@ -39,6 +39,8 @@ Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name
 
 For a speculative startup trace, append `--bank 4 --trace-e7` to either command. This logs and discards writes to 0xE702 and 0xE703 without simulating device effects. Omit the trace flag to stop at the first such write.
 
+Use `--bank 4 --trace-f8-init` to include the E7 trace and discard up to 32 ordered passes of zero writes to 0xF800 through 0xF804. The limit bounds diagnostic output and has no hardware significance. Other F8 accesses still fault. This experiment does not emulate the peripheral.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

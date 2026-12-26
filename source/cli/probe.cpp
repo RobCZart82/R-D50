@@ -13,7 +13,11 @@ int main(int argc, char** argv) {
         std::cin.peek()!=EOF) return 2;
     for (int i=1;i<argc;++i) {
         std::string_view arg(argv[i]);
-        if (arg=="--trace-e7") {
+        if (arg=="--trace-e7" || arg=="--trace-f8-init") {
+            if (arg=="--trace-f8-init") b.traceF8Write = [](std::uint16_t address, d50::Byte value) {
+                std::cout << "Experimental F8 init address=" << std::setw(4) << address
+                          << " ignored value=" << std::setw(2) << unsigned(value) << '\n';
+            };
             b.traceE7Write = [](std::uint16_t address, d50::Byte value) {
                 std::cout << "Experimental ignored write address=" << std::setw(4)
                           << address << " value=" << std::setw(2) << unsigned(value) << '\n';
