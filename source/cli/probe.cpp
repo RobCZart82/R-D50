@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <charconv>
 #include "cpu.hpp"
 #include <iostream>
 #include <iomanip>
@@ -22,6 +23,15 @@ int main(int argc, char** argv) {
                 std::cout << "Experimental ignored write address=" << std::setw(4)
                           << address << " value=" << std::setw(2) << unsigned(value) << '\n';
             };
+        } else if (arg=="--f9bf" && ++i<argc) {
+            std::string_view hex(argv[i]);
+            if (hex.size()!=2 || b.f9bfSample) return 2;
+            unsigned value=0;
+            const auto end=hex.data()+hex.size();
+            auto parsed=std::from_chars(hex.data(),end,value,16);
+            if (parsed.ec!=std::errc{} || parsed.ptr!=end) return 2;
+            b.f9bfSample=d50::Byte(value);
+            std::cout << "Experimental F9BF sample armed: " << hex << '\n';
         } else if (arg=="--mirror") {
             std::copy_n(b.firmware.begin(), b.internal.size(), b.internal.begin());
         } else if (arg=="--bank" && ++i<argc) {
@@ -35,7 +45,11 @@ int main(int argc, char** argv) {
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
         const auto start = cpu.pc, stack = cpu.sp;
+        const auto sample=b.f9bfSample;
         auto result=cpu.step(b);
+        if (sample && !b.f9bfSample)
+            std::cout << "Injected F9BF read PC=" << std::setw(4) << start
+                      << " value=" << std::setw(2) << unsigned(*sample) << '\n';
         if (i>=64 && result==d50::Status::ran) continue;
         std::cout << "PC=" << std::setw(4) << start << " SP=" << std::setw(4) << stack;
         if (result!=d50::Status::ran) {

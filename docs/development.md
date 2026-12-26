@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-26 — F9BF data transfer
+
+- Added an optional one-shot data sample. Fetches cannot consume it. Consuming the sample disables F8 write tracing so even a zero write remains observable.
+- With forced bank 4 and F8 initialization tracing, all 256 sample bytes under each reset mapping reached PC 0xADFD after 6,576 steps. The instruction attempts to write the byte read at PC 0xADF9 from 0xF9BF unchanged to 0xF800. Without injection both modes still stop on the read. Four CTest suites and six Python tests passed.
+- This identifies a transfer, without identifying the device or its actual response. Next compare other accesses to both addresses before modeling the peripheral.
+
 ## 2026-12-26 — Replaceable default marks
 
 Added five original vector marks with outlined lettering for the dark panel. The probe selects loose overrides independently and keeps the bundled mark for missing or malformed XML. Six Python tests passed, including a mixed valid and broken override. Plugin rendering, installed paths and ZIP discovery remain pending.
