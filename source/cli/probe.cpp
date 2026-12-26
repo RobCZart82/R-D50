@@ -30,6 +30,8 @@ int main(int argc, char** argv) {
         if (i>=64 && result==d50::Status::ran) continue;
         std::cout << "PC=" << std::setw(4) << start << " SP=" << std::setw(4) << stack;
         if (result!=d50::Status::ran) {
+            if (auto offset=b.firmwareOffset(start))
+                std::cout << " IC22=" << std::setw(4) << *offset;
             if (cpu.unmappedData) std::cout << " data=" << std::setw(4) << *cpu.unmappedData;
             if (!b.bank && start>=0x8000 && start<0xc000)
                 std::cout << " bank=unselected";

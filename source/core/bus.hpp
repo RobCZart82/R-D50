@@ -12,15 +12,20 @@ struct Bus {
     Memory<524288> pcm{}; // Separate LA32 address space
     // Explicit selector until port wiring is confirmed.
     std::optional<Byte> bank;
+    std::optional<std::uint16_t> firmwareOffset(std::uint16_t a) const {
+        if (a < 0x2000 || a >= 0xc000) return {};
+        if (a < 0x8000) return a;
+        if (!bank || *bank < 4 || *bank > 7) return {};
+        return *bank < 6 ? a : a + 0x4000;
+    }
     std::optional<Byte> read(std::uint16_t a) const {
         if (a < 0x2000) return internal[a];
-        if (a < 0x8000) return firmware[a];
+        if (auto offset = firmwareOffset(a)) return firmware[*offset];
         if (a < 0xc000) {
             if (!bank || *bank > 7) return {};
             auto offset = a - 0x8000;
             if (*bank < 2) return tones[*bank * 0x4000 + offset];
-            if (*bank < 4) return {}; // card
-            return firmware[(*bank < 6 ? 0x8000 : 0xc000) + offset];
+            return {}; // card
         }
         if (a < 0xe000) return work[a - 0xc000];
         return {}; // unmapped or not implemented

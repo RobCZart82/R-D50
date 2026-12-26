@@ -6,6 +6,17 @@
 int main() {
     using namespace d50;
     Bus bus;
+    CHECK(!bus.firmwareOffset(0x1fff) && bus.firmwareOffset(0x2000)==0x2000);
+    CHECK(!bus.firmwareOffset(0xadd5) && !bus.firmwareOffset(0xc000));
+    for (unsigned bank=0; bank<=8; ++bank) {
+        bus.bank=bank;
+        if (bank<4 || bank>7) CHECK(!bus.firmwareOffset(0xadd5));
+        else {
+            CHECK(bus.firmwareOffset(0xadd5)==(bank<6 ? 0xadd5 : 0xedd5));
+            CHECK(bus.firmwareOffset(0xbfff)==(bank<6 ? 0xbfff : 0xffff));
+        }
+    }
+    bus.bank.reset();
     Cpu cpu(bus);
     auto run = [&](std::initializer_list<Byte> code) {
         cpu.pc=0x100;

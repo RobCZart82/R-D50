@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-26 — PCM layouts and IC22 offsets
+
+Accepted combined and split PCM images and added the IC22 file offset to probe stops where mapped. Four C++ and five Python tests passed. A local reverse-order split ZIP produced byte-identical input. Both reset modes still stop at PC 0xADD5 without a selector. Forced selector 4 reaches an unmapped read at 0xE702. Next, trace the selector wiring before assigning a default. No external code or ROMs imported.
+
 ## 2026-12-25 — D-50 source comparison
 
 Reviewed selected firmware-analysis, PCM, SysEx and voice paths in three projects. [Pinned sources](sources.md#d-50-implementation-review-pinned-revisions) record bank numbering, shared engine ancestry and validation limits. No code imports or changes to CPU behavior. Next compare the 2.22 bank selector against the schematic.

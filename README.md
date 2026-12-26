@@ -33,7 +33,7 @@ python3 tools/check.py /path/to/d50.zip
 python3 tools/check.py /path/to/d50.zip --mirror
 ```
 
-The loader identifies IC25, IC22 version 2.22 and IC30 by size and SHA-1, independently of names. The default uses the internal CPU image. The comparison mode maps the first 8 KiB of the external image instead. An unsupported instruction ends the bounded trace normally. This does not indicate a successful boot.
+The loader identifies IC25, IC22 version 2.22 and IC30 by size and SHA-1, independently of names. In the same ZIP, supply PCM as one 512 KiB image or two 256 KiB images (lower IC30 and upper IC29). The loader checks both halves and their combined identity in memory. The default uses the internal CPU image. The comparison mode maps the first 8 KiB of the external image instead. An unsupported instruction ends the bounded trace normally. This does not indicate a successful boot.
 
 Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name.svg, rear_maker.svg and rear_model.svg. Only basic SVG detection exists.
 
