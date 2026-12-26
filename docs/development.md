@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Compare absolute I/O sites
+
+Run `python3 tools/io_sites.py /path/to/d50.zip` to scan IC22 for absolute accumulator moves. The 2.22 image has six candidate reads from 0xF9BF and eight candidate writes to 0xF800. The adjacent pair at 0xAE4F and 0xAE53 resembles the traced pair at 0xADF9 and 0xADFD. Static matches may include data and miss indirect addressing. Next trace control flow to the second pair and compare register use. Seven Python tests and four CTest suites passed.
+
 ## 2026-12-26 — F9BF data transfer
 
 - Added an optional one-shot data sample. Fetches cannot consume it. Consuming the sample disables F8 write tracing so even a zero write remains observable.
