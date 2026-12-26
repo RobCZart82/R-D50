@@ -78,6 +78,17 @@ int main() {
     CHECK(run({0x20,3})==Status::ran && cpu.registers[1]==7);
     CHECK(run({0x4b})==Status::ran && cpu.interruptsEnabled);
     CHECK(run({0x4a})==Status::ran && !cpu.interruptsEnabled);
+    CHECK(run({9,0xf0,0xbf,0xf9})==Status::unmapped);
+    for (unsigned sample=0; sample<256; ++sample) {
+        bus.f8Writes=0;
+        bus.traceF8Write=[](Word, Byte) {};
+        bus.f9bfSample=Byte(sample);
+        CHECK(!bus.read(0xf9bf) && !bus.readData(0xf9be) && !bus.write(0xf9bf,0));
+        CHECK(run({9,0xf0,0xbf,0xf9})==Status::ran && cpu.registers[1]==sample);
+        CHECK(!bus.f9bfSample && !bus.traceF8Write);
+        CHECK(run({9,0xf1,0,0xf8})==Status::unmapped && cpu.attemptedWrite==sample);
+        CHECK(run({9,0xf0,0xbf,0xf9})==Status::unmapped);
+    }
     cpu.pc=0xdffd;
     bus.write(0xdffd,9); bus.write(0xdffe,0xf1); bus.write(0xdfff,0);
     CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffd && !cpu.unmappedData);

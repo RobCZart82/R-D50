@@ -30,9 +30,9 @@ struct Cpu {
 
     // FE00..FEFF is the current flat internal RAM model. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
-    std::optional<Byte> load(const Bus& b, Word address) const {
+    std::optional<Byte> load(Bus& b, Word address) const {
         if ((address >> 8)==0xfe) return shortRam[Byte(address)];
-        return b.read(address);
+        return b.readData(address);
     }
     bool store(Bus& b, Word address, Byte value) {
         if ((address >> 8)!=0xfe) return b.write(address,value);

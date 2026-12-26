@@ -34,6 +34,15 @@ struct Bus {
     void (*traceE7Write)(std::uint16_t, Byte) = nullptr;
     // Bounded diagnostic for the five absolute stores at IC22 0xAE61.
     void (*traceF8Write)(std::uint16_t, Byte) = nullptr;
+    // A single diagnostic data read ends the initialization trace.
+    std::optional<Byte> f9bfSample;
+    std::optional<Byte> readData(std::uint16_t address) {
+        if (address != 0xf9bf || !f9bfSample) return read(address);
+        const auto sample = f9bfSample;
+        f9bfSample.reset();
+        traceF8Write = nullptr;
+        return sample;
+    }
     unsigned f8Writes = 0;
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
