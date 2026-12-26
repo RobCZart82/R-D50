@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-26 — Panel design decision
+
+Recorded the [D-50 panel and local artwork plan](panel.md). The instrument should remain recognizable without optional branding. Confirmed all five slot names against the input checker. Rendering and ZIP support remain future work.
+
 ## 2026-12-26 — Trace repeated F8 initialization
 
 - **Board evidence.** D-50 Service Notes, sheet 17, shows IC28 (HG61H25B18F) connected to the CPU address bus and peripheral select lines. The drawing alone does not establish its internal decode or the bank selector.
