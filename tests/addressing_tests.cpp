@@ -93,6 +93,22 @@ int main() {
         CHECK(!bus.write(0xf800,sample));
         CHECK(run({9,0xf0,0xbf,0xf9})==Status::unmapped);
     }
+    cpu.flags={true,false,true,true};
+    for (Byte address : {0, 0x1f, 0x20, 0xff}) {
+        for (unsigned bit=0; bit<8; ++bit) {
+            for (unsigned value=0; value<256; ++value) {
+                cpu.shortByte(address)=Byte(value);
+                CHECK(run({Byte(0xa0+bit),address})==Status::ran && cpu.pc==0x102);
+                CHECK(cpu.shortByte(address)==(value & ~(1u<<bit)));
+                CHECK(run({Byte(0xb0+bit),address})==Status::ran && cpu.pc==0x102);
+                CHECK(cpu.shortByte(address)==(value | (1u<<bit)));
+                CHECK(cpu.flags.zero && !cpu.flags.carry && cpu.flags.sign && cpu.flags.overflow);
+            }
+        }
+    }
+    cpu.pc=0xdfff;
+    CHECK(bus.write(cpu.pc,0xa3));
+    CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff);
     cpu.pc=0xdffd;
     bus.write(0xdffd,9); bus.write(0xdffe,0xf1); bus.write(0xdfff,0);
     CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffd && !cpu.unmappedData);
