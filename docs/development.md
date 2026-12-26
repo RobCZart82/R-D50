@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Short-address bit operations
+
+Implemented CLR1 and SET1 on short addresses using the existing SFR latch and RAM model. The [78K/III decoder](sources.md) identifies A0–A7 and B0–B7. The local NEC scan lacked searchable instruction text. Physical port side effects remain unknown.
+
+Four CTest suites and seven Python tests passed. Coverage includes 16,384 bit operations across SFR and RAM boundaries, plus an inaccessible operand. Forced bank 4 with F8 initialization tracing, sample 5A and forwarding reached PC 0xAE0B after 6,582 steps in both reset modes. It attempts another zero write to 0xF800. Next compare the subsequent write sequence with the earlier initialization before modeling the device.
+
 ## 2026-12-27 — Follow the first F9BF transfer
 
 Added an opt-in one-instruction write exception after sample injection. With bank 4 and F8 initialization tracing, samples 00, 5A and FF passed through PC 0xADFD and stopped at unsupported opcode 0xA3 at PC 0xAE01 after 6,577 steps. The second static pair remains unconfirmed. Four CTest suites and seven Python tests passed, including wrong address, wrong value and repeat rejection. Next verify the 0xA3 encoding against the CPU reference.

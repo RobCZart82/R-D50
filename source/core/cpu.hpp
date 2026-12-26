@@ -160,6 +160,16 @@ struct Cpu {
             sp += 2;
             return Status::ran;
         }
+        if ((*op & 0xe8) == 0xa0) { // CLR1 / SET1 saddr.bit
+            auto operand=b.read(Word(pc+1));
+            if (!operand) return Status::unmapped;
+            auto& target=shortByte(*operand);
+            const Byte mask=Byte(1u << (*op & 7));
+            if (*op & 0x10) target |= mask;
+            else target &= ~mask;
+            pc+=2;
+            return Status::ran;
+        }
         if ((*op & 0xf8) == 0xb8) {
             auto imm = b.read(pc+1);
             if (!imm) return Status::unmapped;
