@@ -253,4 +253,58 @@ int main() {
         CHECK(b.write(c.pc,Byte(0x2d+op)));
         CHECK(c.step(b)==Status::unmapped && c.pc==0xdffe && c.pair(0)==0x8000);
     }
+
+    // INC/DEC update AC and preserve CY. DBNZ preserves every flag.
+    for (Byte addr : {0,0x1f,0x20,0xff}) {
+        for (int v=0; v<256; ++v) for (bool cy : {false,true}) {
+            for (Byte op : {0x26,0x27,0x3b}) {
+                c.pc=0x700;
+                c.flags={true,cy,true,false,cy};
+                c.shortByte(addr)=Byte(v);
+                b.internal[0x700]=op;
+                b.internal[0x701]=addr;
+                b.internal[0x702]=0xfd;
+                const Byte result=Byte(op==0x26 ? v+1 : v-1);
+                CHECK(c.step(b)==Status::ran && c.shortByte(addr)==result);
+                CHECK(c.flags.carry==cy);
+                if (op==0x3b) {
+                    CHECK(c.pc==(result ? 0x700 : 0x703));
+                    CHECK(c.flags.zero && c.flags.sign && !c.flags.overflow);
+                    CHECK(c.flags.auxiliaryCarry==cy);
+                } else {
+                    CHECK(c.pc==0x702 && c.flags.zero==(result==0));
+                    CHECK(c.flags.sign==(result>=128));
+                    CHECK(c.flags.overflow==(op==0x26 ? v==127 : v==128));
+                    CHECK(c.flags.auxiliaryCarry==((v&15)==(op==0x26 ? 15 : 0)));
+                }
+            }
+        }
+    }
+
+    // Distinct and aliased byte operands across both short-address spaces.
+    for (Byte src : {0,0x1f,0x20,0xff}) for (Byte dst : {0,0x1f,0x20,0xff}) {
+        for (Byte op=0; op<8; ++op) {
+            c.pc=0x700;
+            b.internal[0x700]=Byte(0x78+op);
+            b.internal[0x701]=src;
+            b.internal[0x702]=dst;
+            c.shortByte(src)=0x13;
+            c.shortByte(dst)=0xa0;
+            c.flags={true,true,false,true,false};
+            auto expected=c.flags;
+            const Byte result=expected.apply(op,0xa0,src==dst ? 0xa0 : 0x13);
+            CHECK(c.step(b)==Status::ran && c.pc==0x703);
+            CHECK(c.shortByte(dst)==result && (src==dst || c.shortByte(src)==0x13));
+            CHECK(c.flags.zero==expected.zero && c.flags.sign==expected.sign);
+            CHECK(c.flags.carry==expected.carry && c.flags.overflow==expected.overflow);
+            CHECK(c.flags.auxiliaryCarry==expected.auxiliaryCarry);
+        }
+    }
+    for (Byte op : {0x26,0x27,0x3b,0x78,0x7f}) {
+        c.pc=op<0x30 ? 0xdfff : 0xdffe;
+        const Word start=c.pc;
+        c.shortByte(0x23)=7;
+        CHECK(b.write(0xdfff,0x23) && b.write(start,op));
+        CHECK(c.step(b)==Status::unmapped && c.pc==start && c.shortByte(0x23)==7);
+    }
 }

@@ -70,6 +70,12 @@ struct Cpu {
         return Status::ran;
     }
 
+    void adjustByte(Byte& value, bool decrement) {
+        const bool carry=flags.carry;
+        value=flags.apply(decrement ? 2 : 0,value,1);
+        flags.carry=carry;
+    }
+
     void relativeBranch(unsigned length, Byte displacement, bool taken) {
         pc += length;
         if (taken) pc += displacement < 128 ? displacement : int(displacement)-256;
@@ -172,11 +178,15 @@ struct Cpu {
             pc+=2;
             return Status::ran;
         }
+        if (*op==0x26 || *op==0x27) { // INC/DEC saddr
+            const auto addr=b.read(Word(pc+1));
+            if (!addr) return Status::unmapped;
+            adjustByte(shortByte(*addr),*op==0x27);
+            pc+=2;
+            return Status::ran;
+        }
         if ((*op & 0xf0)==0xc0) { // INC/DEC r preserve CY
-            auto& reg=registers[*op & 7];
-            const bool carry=flags.carry;
-            reg=flags.apply((*op & 8) ? 2 : 0, reg, 1);
-            flags.carry=carry;
+            adjustByte(registers[*op & 7],(*op & 8)!=0);
             ++pc;
             return Status::ran;
         }
@@ -295,6 +305,13 @@ struct Cpu {
             relativeBranch(3,*disp,(shortByte(*addr) & (1u << (*op & 7))) != 0);
             return Status::ran;
         }
+        if (*op==0x3b) { // DBNZ saddr,disp8 leaves flags untouched
+            const auto addr=b.read(Word(pc+1));
+            const auto disp=b.read(Word(pc+2));
+            if (!addr || !disp) return Status::unmapped;
+            relativeBranch(3,*disp,--shortByte(*addr)!=0);
+            return Status::ran;
+        }
         if (*op==0x14 || *op==0x32 || *op==0x33 || (*op & 0xf8)==0x80) {
             auto disp = b.read(pc+1);
             if (!disp) return Status::unmapped;
@@ -302,6 +319,16 @@ struct Cpu {
             if (*op==0x32 || *op==0x33)
                 taken = --registers[*op & 3] != 0; // RSS=0, flags unaffected
             relativeBranch(2,*disp,taken);
+            return Status::ran;
+        }
+        if ((*op & 0xf8)==0x78) { // ALU saddr,saddr, source encoded first
+            const auto src=b.read(Word(pc+1));
+            const auto dst=b.read(Word(pc+2));
+            if (!src || !dst) return Status::unmapped;
+            auto& target=shortByte(*dst);
+            const Byte result=flags.apply(*op & 7,target,shortByte(*src));
+            if (*op!=0x7f) target=result;
+            pc+=3;
             return Status::ran;
         }
         if ((*op & 0xf8)==0x68 || (*op & 0xf8)==0xa8) {

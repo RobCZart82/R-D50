@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Short-address arithmetic and counters
+
+Added INC, DEC and DBNZ on short addresses plus the eight 78–7F byte operations with source-first encoding. The [78K/III references](sources.md) distinguish carry-preserving counters from flag-preserving DBNZ. Tests exercise 6,144 counter cases, both short spaces, aliased operands and incomplete fetches. Five C++ test programs, eight Python unit tests, two CLI cases and the ALU suite under UBSan passed. No 2.22 ROM or Apple Silicon host was available for boot or sound tests. Next check short-address moves and exchanges against the CPU manual.
+
 ## 2026-12-27 — Track auxiliary carry in byte operations
 
 Byte addition, subtraction and comparison update AC at bit 3, including carry and borrow inputs. Logical operations preserve the previous state. AC is unknown at startup and after word arithmetic pending device-specific evidence. See [CPU references](sources.md). All 655,360 arithmetic cases now check AC against low-nibble arithmetic. Five C++ test programs, eight Python unit tests and two CLI cases passed. Next extend short-address arithmetic using these flags.
