@@ -40,6 +40,20 @@ class SequenceTests(unittest.TestCase):
             self.assertIn(f'F8 sequence address=f80{low} ignored value={value:02x}', log)
         self.assertIn('data=f800 write=63 stop=unmapped', log)
 
+    def test_indirect_sequence_and_post_update(self):
+        # Five MOV [DE+],A stores, then MOV A,[HL+] and a second read.
+        setup = [0x65, 0, 0xf8, 0x67, 0xbf, 0xf9]
+        batch = [0x16, 0x80] * 5
+        args = FORWARD + TRACE + ['--second-f9bf', 'a6', '--compare-register-ram']
+        for last, fault in [([0x16, 0x50], 'data=f9c0 read'),
+                            ([0x16, 0xc0], 'data=f805 write=a6')]:
+            status, log = probe(args, [], setup + batch + [0x16, 0x10] + last)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('F8 sequence'), 5)
+            self.assertEqual(injected_samples(log), ['00', 'a6'])
+            self.assertIn(fault + ' stop=unmapped', log)
+            self.assertIn('Register RAM matched through stop', log)
+
     def test_second_read_is_single_use(self):
         stores = list(enumerate(range(5)))
         read = [9, 0xf0, 0xbf, 0xf9]

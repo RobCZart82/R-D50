@@ -116,4 +116,49 @@ int main() {
     c.pc=0xdfff;
     bus.work.back()=0x0a;
     CHECK(c.step(bus)==Status::unmapped && !c.unmappedData && !c.attemptedWrite);
+
+    // Read-only memory allows CMP and a post-decrement, but rejects an
+    // exchange or arithmetic write without committing flags or pointers.
+    c.pc=0x100;
+    c.accumulator()=1;
+    c.flags={true,true,false,true,true};
+    c.setPair(Cpu::HL,0);
+    bus.internal[0]=0xff;
+    bus.internal[0x100]=0x16;
+    for (Byte mode : {0x34,0xb8}) {
+        bus.internal[0x101]=mode;
+        CHECK(c.step(bus)==Status::unmapped && c.pc==0x100 && c.unmappedData==0);
+        CHECK(c.attemptedWrite==(mode==0x34 ? 1 : 0));
+        CHECK(c.accumulator()==1 && c.pair(Cpu::HL)==0 && bus.internal[0]==0xff);
+        CHECK(c.flags.zero && c.flags.carry && c.flags.overflow && !c.flags.sign);
+    }
+    bus.internal[0x101]=0xbf;
+    CHECK(c.step(bus)==Status::ran && c.pc==0x102 && c.pair(Cpu::HL)==0xffff);
+    CHECK(!c.flags.zero && !c.flags.carry && c.flags.sign && !c.attemptedWrite);
+
+    // In the mapped layout, refuse simultaneous writes to a pointer and
+    // either of its bytes. Reads and stores without pointer updates are safe.
+    c.layout=Cpu::RamLayout::registerBanks;
+    c.registers.select(2);
+    c.accumulator()=0x39;
+    for (Word target : {0xfedc,0xfedd}) {
+        c.pc=0x100;
+        c.setPair(Cpu::DE,target);
+        for (Byte mode : {0x80,0x04,0xa8}) {
+            bus.internal[0x101]=mode;
+            CHECK(c.step(bus)==Status::unsupported && c.pc==0x100 && !c.unmappedData);
+            CHECK(c.pair(Cpu::DE)==target && c.accumulator()==0x39);
+        }
+        bus.internal[0x100]=0x50;
+        CHECK(c.step(bus)==Status::unsupported && c.pair(Cpu::DE)==target);
+        bus.internal[0x100]=0x16;
+        bus.internal[0x101]=0x00;
+        CHECK(c.step(bus)==Status::ran && c.pair(Cpu::DE)==target+1);
+        CHECK(c.accumulator()==(target==0xfedc ? 0xdc : 0xfe));
+        c.accumulator()=0x39;
+    }
+    c.pc=0x100;
+    c.setPair(Cpu::DE,0xfedc);
+    bus.internal[0x101]=0xc0;
+    CHECK(c.step(bus)==Status::ran && c.pair(Cpu::DE)==0xfe39);
 }

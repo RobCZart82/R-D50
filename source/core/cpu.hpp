@@ -96,6 +96,25 @@ struct Cpu {
         return false;
     }
 
+    Status indirect(Bus& b, unsigned selector, Byte operation, bool memoryDst, unsigned length) {
+        // 16 and the single-byte MOV forms share the first six selectors.
+        constexpr unsigned pointers[]={DE,HL,DE,HL,DE,HL,VP,UP};
+        const unsigned ptr=pointers[selector];
+        const Word address=pair(ptr);
+        const bool update=selector<4;
+        const bool writes=operation==4 || (memoryDst && operation!=15);
+        if (update && writes && layout==RamLayout::registerBanks && (address>>8)==0xfe) {
+            // No established ordering for a store into the live pointer.
+            auto& byte=internalByte(Byte(address));
+            if (&byte==&registers[ptr] || &byte==&registers[ptr+1])
+                return Status::unsupported;
+        }
+        if (!indexedByte(b,address,operation,memoryDst)) return Status::unmapped;
+        if (update) setPair(ptr,Word(address+(selector<2 ? 1 : -1)));
+        pc+=length;
+        return Status::ran;
+    }
+
     Status indexed(Bus& b, Byte prefix) {
         const auto mode=b.read(Word(pc+1));
         if (!mode) return Status::unmapped;
@@ -106,6 +125,7 @@ struct Cpu {
             return Status::unsupported;
 
         const unsigned selector=(*mode>>4) & 7;
+        if (prefix==0x16) return indirect(b,selector,operation,memoryDst,2);
         Word address;
         unsigned length;
         if (prefix==0x06) { // Base plus an unsigned byte, including SP.
@@ -324,7 +344,8 @@ struct Cpu {
             pc+=2;
             return Status::ran;
         }
-        if (*op==0x06 || *op==0x0a || *op==0x17) return indexed(b,*op);
+        if (*op==0x06 || *op==0x0a || *op==0x16 || *op==0x17)
+            return indexed(b,*op);
         if (*op==0x24 || *op==0x25) { // MOV/XCH r,r or MOVW/XCHW rp,rp
             const auto arg=b.read(Word(pc+1));
             if (!arg) return Status::unmapped;
@@ -432,18 +453,8 @@ struct Cpu {
             auto mode=b.read(pc+1);
             return mode ? transfer(b,*mode) : Status::unmapped;
         }
-        if ((*op & 0xf0)==0x50 && (*op & 6)!=6) {
-            const unsigned index=(*op & 1) ? HL : DE;
-            const Word address=pair(index);
-            if (*op & 8) {
-                auto value=load(b,address);
-                if (!value) return Status::unmapped;
-                accumulator()=*value;
-            } else if (!store(b,address,accumulator())) return Status::unmapped;
-            if (!(*op & 4)) setPair(index,address+((*op & 2) ? -1 : 1));
-            ++pc;
-            return Status::ran;
-        }
+        if ((*op & 0xf0)==0x50 && (*op & 6)!=6)
+            return indirect(b,*op & 7,0,!(*op & 8),1);
         if (*op == 0x05) {
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;

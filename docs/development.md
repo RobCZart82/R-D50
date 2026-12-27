@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Execute register-indirect byte operations and guard pointer updates
+
+Added the 0x16 indirect byte forms for DE, HL, VP and UP using the [register-indirect reference](sources.md). The short MOV forms share their pointer handling. DE and HL advance or retreat only after successful access. The experimental register RAM layout rejects stores into either byte of their own updating pointer until that ordering is established. Flat RAM keeps the existing behavior.
+
+The new mode and CLI tests failed before implementation. The last matrix case now executes CMP, so the following SP test initializes its own flags. Coverage includes all four prefixes in both register sets, wraparound, read-only writes and pointer collisions. A synthetic program writes F800 through F804 and reads F9BF, then verifies the next access in both RAM layouts. Seven C++ suites, fourteen Python tests and twenty-six CLI cases passed on Linux. Addressing, memory and CLI also passed under UBSan. No real 2.22 or REAPER run was available. Next compare the layouts across the four local reset traces and identify the first remaining stop.
+
 ## 2026-12-27 — Execute base and base-index byte instructions
 
 Added 06 byte displacements from DE, SP, HL, UP and VP and the six 17 register sums. These share the 0A byte operation decoder and preserve its fault reporting. The [addressing references](sources.md) guide the selector order and unsigned byte interpretation. No extra I/O locations are mapped.
