@@ -19,6 +19,8 @@ int main() {
             CHECK(f.zero==(Byte(raw)==0) && f.sign==(Byte(raw)>=128));
             CHECK(f.overflow==(wide < -128 || wide > 127));
             CHECK(f.carry==(raw<0 || raw>255));
+            const int nibble=(a & 15)+delta*((b & 15)+extra);
+            CHECK(f.auxiliaryCarry==(nibble<0 || nibble>15));
         }
     }
     // Logical operations overwrite P/V with even parity and leave CY alone.
@@ -28,11 +30,25 @@ int main() {
             const Byte result=Byte(results[i]);
             const bool even=std::bitset<8>(result).count()%2==0;
             Flags f{false,cy,false,!even};
+            f.auxiliaryCarry=!cy;
             CHECK(f.apply(Byte(i+4),Byte(a),Byte(b))==result);
             CHECK(f.overflow==even && f.carry==cy);
+            CHECK(f.auxiliaryCarry==!cy);
             CHECK(f.zero==(result==0) && f.sign==(result>=128));
             CHECK(f.branch(0x84)==!even && f.branch(0x85)==even);
         }
+    }
+    Flags transition;
+    CHECK(!transition.auxiliaryCarry.has_value());
+    for (auto op : {Flags::WordOp::add, Flags::WordOp::sub, Flags::WordOp::compare}) {
+        transition.apply(0,0x0f,1);
+        CHECK(transition.auxiliaryCarry==true);
+        transition.applyWord(op,0x0f,1);
+        CHECK(!transition.auxiliaryCarry.has_value());
+        transition.apply(4,0xff,0xff);
+        CHECK(!transition.auxiliaryCarry.has_value());
+        transition.apply(2,1,1);
+        CHECK(transition.auxiliaryCarry==false);
     }
     Bus b;
     Cpu c(b);
