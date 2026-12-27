@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Register-pair calls and branches
+
+Implemented 05 48–4F (BR rp) and 05 58–5F (CALL rp) using the [78K/III decoder](sources.md). MOVW and these transfers share the register-pair selector. Tests cover eight pairs, return addresses, banked code, fault handling and unchanged flags. Five C++ programs, eight Python unit tests, two CLI cases and the call suite under UBSan passed. No 2.22 ROM or hardware was available. Memory-indirect [rp] forms remain unsupported. Next verify their operand reads and byte order before adding execution.
+
 ## 2026-12-27 — Fixed-page calls and stack boundaries
 
 Implemented two-byte CALLF using the [78K/III decoder](sources.md) for the 0x0800–0x0FFF target range. Absolute CALL and CALLF now share the checked work-RAM stack path. All 2,048 destinations returned to the next instruction in synthetic tests. Nested mixed calls, invalid stack pointers and a missing operand were also checked. Five C++ programs, eight Python unit tests and two CLI cases passed. Next cover transfers through register pairs. No local D-50 ROM was available.
