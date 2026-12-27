@@ -9,6 +9,7 @@ enum class Status { ran, unsupported, unmapped, stackFault };
 struct Cpu {
     Word pc, sp = 0;
     Flags flags;
+    bool userFlag=false;
     bool interruptsEnabled=false; // latch only, no interrupt delivery yet
     std::optional<Word> unmappedData;
     std::optional<Byte> attemptedWrite;
@@ -106,29 +107,56 @@ struct Cpu {
         if (taken) pc += displacement < 128 ? displacement : int(displacement)-256;
     }
 
-    // The prefix selects the operand. Branches append a signed displacement.
+    Status statusBit(const Bus& b, Byte mode) {
+        switch (mode & 15) {
+        case 0: return bitOperation(b,mode,flags.carry,2);
+        case 2: return bitOperation(b,mode,flags.overflow,2);
+        case 3: return bitOperation(b,mode,userFlag,2);
+        case 4: {
+            auto& ac=flags.auxiliaryCarry;
+            const Byte op=mode >> 4;
+            if (!ac && op!=1 && op!=8 && op!=9) return Status::unsupported;
+            bool bit=ac.value_or(false); // MOV1, SET1 and CLR1 overwrite it.
+            const auto result=bitOperation(b,mode,bit,2);
+            if (result==Status::ran) ac=bit;
+            return result;
+        }
+        case 6: return bitOperation(b,mode,flags.zero,2);
+        case 7: return bitOperation(b,mode,flags.sign,2);
+        case 9: return bitOperation(b,mode,interruptsEnabled,2);
+        default: return Status::unsupported; // SUB, bank selection and reserved bits
+        }
+    }
+
     Status bitOperation(const Bus& b, Byte mode, Byte& target, unsigned length) {
         const Byte mask=Byte(1u << (mode & 7));
-        const bool bit=(target & mask)!=0;
+        bool bit=(target & mask)!=0;
+        const auto result=bitOperation(b,mode,bit,length);
+        if (result==Status::ran && bit!=bool(target & mask)) target^=mask;
+        return result;
+    }
+
+    // The target may be CY itself. Branches test it before any update.
+    Status bitOperation(const Bus& b, Byte mode, bool& bit, unsigned length) {
         switch (mode >> 4) {
         case 0x0: flags.carry=bit; break; // MOV1 CY,bit
         case 0x1: // MOV1 bit,CY
-            target=Byte((target & ~mask) | (flags.carry ? mask : 0));
+            bit=flags.carry;
             break;
         case 0x2: flags.carry=flags.carry && bit; break;
         case 0x3: flags.carry=flags.carry && !bit; break;
         case 0x4: flags.carry=flags.carry || bit; break;
         case 0x5: flags.carry=flags.carry || !bit; break;
         case 0x6: flags.carry=flags.carry!=bit; break;
-        case 0x7: target^=mask; break;
-        case 0x8: target|=mask; break;
-        case 0x9: target&=~mask; break;
+        case 0x7: bit=!bit; break;
+        case 0x8: bit=true; break;
+        case 0x9: bit=false; break;
         case 0xa: case 0xb: // BF, BT
         case 0xc: case 0xd: { // BFSET, BTCLR
             const auto disp=b.read(Word(pc+length));
             if (!disp) return Status::unmapped;
             const bool take=bit==bool(mode & 0x10);
-            if (take && mode>=0xc0) target^=mask;
+            if (take && mode>=0xc0) bit=!bit;
             relativeBranch(length+1,*disp,take);
             return Status::ran;
         }
@@ -359,9 +387,10 @@ struct Cpu {
             ++pc;
             return Status::ran;
         }
-        if (*op==0x03) { // X.bit or A.bit (RSS=0)
+        if (*op==0x02 || *op==0x03) { // PSW or X/A (RSS=0)
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
+            if (*op==0x02) return statusBit(b,*mode);
             return bitOperation(b,*mode,registers[(*mode >> 3) & 1],2);
         }
         if (*op==0x07) {
