@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — One guarded F800 write at AE92
+
+Added --trace-ae92 to the CLI probe and comparison tool. The experiment requires bank 4, the AE38 poll and an accepted AE3F transfer. Only the first visit to AE92 can discard the absolute F800 store. There is no readback or automatic restart of the earlier sequence. The comparison checks the additional byte privately.
+
+Seven CTest targets (18 CLI cases) and thirteen Python tests passed on Apple Silicon. Synthetic cases reject a missing handshake, the wrong target, an indirect store and additional writes. Four local 2.22 comparisons still stopped at AE92 without the option. With it they stopped on an unsupported indexed instruction at AE9C after 6,946 or 6,948 instructions. Next implement the indexed load without relaxing the bus.
+
 ## 2026-12-27 — Register shifts, rotations and a local 2.22 checkpoint
 
 Implemented 30/31 byte rotates, rotates through CY and zero-fill byte and word shifts. Zero counts leave flags intact. P/V tracks even parity of the low byte, including for register pairs. The [manual and decoder notes](sources.md) describe the flag and operand conventions. The CPU still does not expose SUB.

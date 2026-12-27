@@ -40,6 +40,22 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(log.getvalue().count('first_io=f801 write'), 4)
                 self.assertNotIn('write=', log.getvalue())
 
+    def test_ae92_requires_one_matching_private_write(self):
+        for last in ('35', '36', None):
+            runs = [run(), run(1), run(), run(1)]
+            for result, value in zip(runs, ('35', '35', '35', last)):
+                if value:
+                    line = f'Experimental ignored AE92 F800 write PC=ae92 value={value}\n'
+                    result.stdout = result.stdout.replace(b'PC=abcd', line.encode() + b'PC=abcd')
+            log = StringIO()
+            with patch('tools.compare_polls.subprocess.run', side_effect=runs), redirect_stdout(log):
+                self.assertEqual(compare(b'', 'probe', True), last == '35')
+            self.assertNotIn('value=', log.getvalue())
+            self.assertNotIn('write=', log.getvalue())
+            runs[0].stdout = runs[0].stdout.replace(b'PC=abcd', line.encode() + b'PC=abcd')
+            with self.assertRaises(ValueError):
+                parse_run(runs[0])
+
     def test_first_e7_write_is_compared_privately(self):
         runs = [run(0), run(1), run(0), run(1)]
         for result, value in zip(runs, ('35', '35', '35', '36')):

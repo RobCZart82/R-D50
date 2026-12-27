@@ -215,7 +215,8 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(log.count('F800 follow-up'), 1)
             self.assertIn(f'data=f801 {fault} stop=unmapped', log)
 
-    def test_compare_reset_modes_and_poll_counts(self):
+    @staticmethod
+    def poll_image():
         # Both reset vectors initially point to the same synthetic setup.
         image = bytearray(8192 + 65536 + 524288)
         read = [9, 0xf0, 0xbf, 0xf9]
@@ -226,8 +227,45 @@ class SequenceTests(unittest.TestCase):
             image[base+256:base+256+len(setup)] = bytes(setup)
         start = 8192 + 0xae38
         loop = read + [3, 0xb9, 0xf9, 9, 0xf1, 0, 0xf8]
+        image[start:start+len(loop)] = bytes(loop)
+        return image, start + len(loop)
+
+    def test_ae92_single_store(self):
+        image, after = self.poll_image()
+        store = bytes([9, 0xf1, 0, 0xf8])
+        jump = bytes([0x2c, 0x92, 0xae])
+        image[after:after+3] = jump
+        site = 8192 + 0xae92
+        image[site:site+8] = store * 2
+        args = FORWARD + TRACE + ['--f8-retries', '0', '--after-f9bf', '00',
+                                  '--forward-after-f9bf', '--bank', '4']
+
+        def run(options):
+            return subprocess.run([PROBE, *options], input=image, capture_output=True, timeout=10)
+
+        flag = ['--trace-ae92']
+        self.assertIn(b'PC=ae92 SP=0000 IC22=ae92 data=f800', run(args).stdout)
+        result = run(args + flag)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.count(b'Experimental ignored AE92'), 1)
+        self.assertIn(b'PC=ae96 SP=0000 IC22=ae96 data=f800', result.stdout)
+        self.assertEqual(run(flag).returncode, 2)
+        self.assertEqual(run(args[:-1] + ['5'] + flag).returncode, 2)
+        self.assertEqual(run(args + flag * 2).returncode, 2)
+        # A wrong target, an indirect store or a missing handshake must stop.
+        image[site+2] = 1
+        self.assertIn(b'data=f801 write=00 stop=unmapped', run(args + flag).stdout)
+        image[after:after+6] = bytes([0x67, 0, 0xf8]) + jump
+        image[site] = 0x55
+        self.assertIn(b'IC22=ae92 data=f800 write=00 stop=unmapped', run(args + flag).stdout)
+        image[site:site+4] = store
+        image[256:259] = jump
+        self.assertIn(b'IC22=ae92 data=f800 write=00 stop=unmapped', run(args + flag).stdout)
+
+    def test_compare_reset_modes_and_poll_counts(self):
+        image, after = self.poll_image()
         tail = [0xb9, 0x73, 9, 0xf1, 2, 0xe7, 0x67, 1, 0xf8, 0x55]
-        image[start:start+len(loop+tail)] = bytes(loop + tail)
+        image[after:after+len(tail)] = bytes(tail)
         log = StringIO()
         with redirect_stdout(log):
             self.assertTrue(compare(image, PROBE))
@@ -236,6 +274,7 @@ class SequenceTests(unittest.TestCase):
         self.assertNotIn('write=73', log.getvalue())
         self.assertNotIn('value=', log.getvalue())
 
+        read = [9, 0xf0, 0xbf, 0xf9]
         # One reset now ends before the experiment. Two identical early
         # stops in both modes must also fail the comparison.
         for base in (8192, 0):

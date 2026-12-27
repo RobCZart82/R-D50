@@ -20,6 +20,7 @@ class Result:
     transfers: tuple
     first_io: str
     first_write: str
+    ae92: str
 
 
 def parse_run(completed):
@@ -40,6 +41,7 @@ def parse_run(completed):
 
     samples, transfers = [], []
     first_io = first_write = None
+    ae92 = None
     for line in lines:
         if line.startswith('Injected F9BF read PC=ae38 '):
             if transfers:
@@ -47,6 +49,11 @@ def parse_run(completed):
             samples.append(line.split('value=')[-1])
         elif line.startswith('Experimental ignored F800 follow-up '):
             transfers.append(line)
+        elif line.startswith('Experimental ignored AE92'):
+            match = re.fullmatch(r'Experimental ignored AE92 F800 write PC=ae92 value=([0-9a-f]{2})', line)
+            if not match or len(transfers) != 1 or ae92 is not None or first_io:
+                raise ValueError('unexpected AE92 transfer')
+            ae92 = match[1]
         elif transfers and first_io is None and line.startswith('Experimental ignored write address='):
             # The E7 sink remains active after the F800 sequence.
             write = re.fullmatch(r'Experimental ignored write address=(e70[23]) value=([0-9a-f]{2})', line)
@@ -58,10 +65,10 @@ def parse_run(completed):
         fault = re.search(r' data=([ef][0-9a-f]{3} (?:read|write))', stop)
         if fault:
             first_io = fault[1]
-    return Result(stop, int(count), tuple(samples), tuple(transfers), first_io or 'none', first_write or '')
+    return Result(stop, int(count), tuple(samples), tuple(transfers), first_io or 'none', first_write or '', ae92 or '')
 
 
-def compare(image, probe):
+def compare(image, probe, trace_ae92=False):
     baseline = None
     matches = True
     for mode in ('internal', 'mirror'):
@@ -69,17 +76,20 @@ def compare(image, probe):
             args = [probe, '--bank', '4', '--trace-f8-init', '--f9bf', '5a',
                     '--forward-f9bf', '--trace-f8-sequence', '--f8-retries', '0',
                     '--f9bf-polls', str(polls), '--after-f9bf', '00', '--forward-after-f9bf']
+            if trace_ae92:
+                args.append('--trace-ae92')
             if mode == 'mirror':
                 args.append('--mirror')
             result = parse_run(subprocess.run(args, input=image, capture_output=True, timeout=15))
-            reached = (result.polls == ('02',) * polls + ('00',) and
+            reached = (bool(result.ae92) == trace_ae92 and
+                       result.polls == ('02',) * polls + ('00',) and
                        result.transfers == ('Experimental ignored F800 follow-up PC=ae3f value=00',))
             # Compare the actual write byte privately. Only display its direction.
             summary = re.sub(r'write=[0-9a-f]{2}', 'write', result.stop)
             print(f'{mode} polls={polls} transfer={"ok" if reached else "unconfirmed"} '
                   f'first_io={result.first_io} {summary} steps={result.steps}')
             # Each additional poll executes one absolute read and one BT.
-            key = (result.stop, result.steps - 2 * polls, result.first_io, result.first_write)
+            key = (result.stop, result.steps - 2 * polls, result.first_io, result.first_write, result.ae92)
             if baseline is None:
                 baseline = key
             if not reached or key != baseline:
@@ -90,9 +100,11 @@ def compare(image, probe):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', help='local D-50 2.22 archive')
+    parser.add_argument('--trace-ae92', action='store_true',
+                        help='also require a single guarded AE92 transfer before comparing stops')
     args = parser.parse_args()
     try:
-        matches = compare(load(args.archive), root / 'build' / 'probe')
+        matches = compare(load(args.archive), root / 'build' / 'probe', args.trace_ae92)
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.TimeoutExpired, SystemExit) as exc:
         print(f'Comparison incomplete: {exc}', file=sys.stderr)
         return 2
