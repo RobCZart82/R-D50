@@ -74,6 +74,8 @@ The summary shows the first observed high-address I/O after that transfer (an E7
 
 Add `--trace-ae92` to the comparison command to discard one more absolute F800 write at 0xAE92 in bank 4. This experimental option requires the poll at 0xAE38 and a successful follow-up at 0xAE3F. It compares the additional byte privately and reports the first observed I/O after that store. The ordinary comparison still stops at the write. Neither path supplies readback.
 
+Alternatively, `python3 tools/compare_polls.py /path/to/d50.zip --ae92-writes 127` checks a bounded series of 1–127 visits to this same store. The summary shows the count and compares all write values privately. Try 126 first to verify the last rejected access. The cap comes from the observed 2.22 path and does not specify a hardware buffer size.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

@@ -252,6 +252,15 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(run(flag).returncode, 2)
         self.assertEqual(run(args[:-1] + ['5'] + flag).returncode, 2)
         self.assertEqual(run(args + flag * 2).returncode, 2)
+        # A branch back to the same store must exhaust the exact budget.
+        image[site+4:site+7] = jump
+        for n in (1, 2, 126, 127):
+            result = run(args + ['--ae92-writes', str(n)])
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout.count(b'Experimental ignored AE92'), n)
+            self.assertIn(b'IC22=ae92 data=f800 write=00 stop=unmapped', result.stdout)
+        for bad in ([], ['0'], ['128'], ['-1'], ['1x'], ['2', '--trace-ae92']):
+            self.assertEqual(run(args + ['--ae92-writes'] + bad).returncode, 2)
         # A wrong target, an indirect store or a missing handshake must stop.
         image[site+2] = 1
         self.assertIn(b'data=f801 write=00 stop=unmapped', run(args + flag).stdout)

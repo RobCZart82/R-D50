@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Bound the repeated AE92 writes
+
+Added --ae92-writes N to both diagnostics. The probe discards at most 1–127 visits to the same guarded absolute store. The comparison validates the entire sequence privately, including its length. Neither the memory map nor default access handling changes. The limit describes an observed path, not a hardware buffer size.
+
+The repeated-store test failed before implementation. Seven CTest targets and fourteen Python tests passed on Apple Silicon. Local 2.22 comparisons with limits 0 (option absent), 1, 126 and 127 agreed across both reset modes and poll counts. At 126 the next store still stops at AE92. At 127 execution leaves the loop and stops on SEL RB0 at 2815 after 11,129 or 11,131 instructions. Next check register bank selection, RSS and RAM aliasing before extending the CPU. No audio or hardware timing has been verified.
+
 ## 2026-12-27 — Indexed byte loads at the AE9C stop
 
 Implemented MOV A,base16[A] and MOV A,base16[B] alongside the existing stores using the [decoder reference](sources.md). Both calculate the wrapped address before replacing A. A failed read leaves the accumulator unchanged. The new tests failed on the previous core and now cover 512 index cases, wraparound, unmapped reads and truncated instructions.

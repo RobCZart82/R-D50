@@ -10,7 +10,8 @@ int main(int argc, char** argv) {
     bool forward=false, retryPending=false;
     std::optional<unsigned> retries, polls;
     std::optional<d50::Byte> secondSample, afterSample;
-    bool forwardAfter=false, traceAe92=false, ae92Armed=false;
+    bool forwardAfter=false;
+    unsigned ae92Limit=0, ae92Remaining=0;
     enum class Phase { idle, finalStatus, followUpRead, bitTest, followUpStore };
     Phase phase=Phase::idle;
     auto read = [](auto& block) {
@@ -50,8 +51,15 @@ int main(int argc, char** argv) {
         } else if (arg=="--forward-after-f9bf") {
             forwardAfter=true;
         } else if (arg=="--trace-ae92") {
-            if (traceAe92) return 2;
-            traceAe92=true;
+            if (ae92Limit) return 2;
+            ae92Limit=1;
+        } else if (arg=="--ae92-writes" && ++i<argc) {
+            if (ae92Limit) return 2;
+            std::string_view count(argv[i]);
+            const auto end=count.data()+count.size();
+            auto parsed=std::from_chars(count.data(),end,ae92Limit);
+            if (parsed.ec!=std::errc{} || parsed.ptr!=end || !ae92Limit || ae92Limit>127)
+                return 2;
         } else if (arg=="--trace-f8-sequence") {
             b.tracePostForward = [](std::uint16_t address, d50::Byte value) {
                 std::cout << "Experimental F8 sequence address=" << std::setw(4)
@@ -66,7 +74,7 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
-    if (traceAe92 && (!forwardAfter || b.bank!=4)) return 2;
+    if (ae92Limit && (!forwardAfter || b.bank!=4)) return 2;
     if ((forwardAfter || polls) && !afterSample) return 2;
     if (afterSample && !retries) return 2;
     if (retries && (secondSample || !b.tracePostForward)) return 2;
@@ -85,20 +93,22 @@ int main(int argc, char** argv) {
         const auto start = cpu.pc, stack = cpu.sp;
         const auto sample=b.f9bfSample;
         const bool followUpStore=phase==Phase::followUpStore;
-        // Consume the permission on the first visit, even on an opcode mismatch.
+        // Only the same absolute store can use the remaining diagnostic budget.
         bool atAe92=false;
-        if (ae92Armed && start==0xae92) {
-            ae92Armed=false;
+        if (ae92Remaining && start==0xae92) {
             atAe92=b.read(start)==0x09 && b.read(start+1)==0xf1 &&
                    b.read(start+2)==0 && b.read(start+3)==0xf8;
-            if (atAe92) b.expectedForward=cpu.registers[1];
+            if (atAe92) {
+                --ae92Remaining;
+                b.expectedForward=cpu.registers[1];
+            } else ae92Remaining=0;
         }
         const auto expected=b.expectedForward;
         const auto nextStore=b.nextF8Store;
         auto result=cpu.step(b);
         if (expected && !b.expectedForward) {
-            if (followUpStore && traceAe92 && pollSite==0xae38 && start==0xae3f &&
-                result==d50::Status::ran) ae92Armed=true;
+            if (followUpStore && ae92Limit && pollSite==0xae38 && start==0xae3f &&
+                result==d50::Status::ran) ae92Remaining=ae92Limit;
             std::cout << (atAe92 ? "Experimental ignored AE92 F800 write PC=" :
                           followUpStore ?
                           "Experimental ignored F800 follow-up PC=" :

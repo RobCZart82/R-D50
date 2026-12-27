@@ -49,12 +49,25 @@ class ComparisonTests(unittest.TestCase):
                     result.stdout = result.stdout.replace(b'PC=abcd', line.encode() + b'PC=abcd')
             log = StringIO()
             with patch('tools.compare_polls.subprocess.run', side_effect=runs), redirect_stdout(log):
-                self.assertEqual(compare(b'', 'probe', True), last == '35')
+                self.assertEqual(compare(b'', 'probe', 1), last == '35')
             self.assertNotIn('value=', log.getvalue())
             self.assertNotIn('write=', log.getvalue())
             runs[0].stdout = runs[0].stdout.replace(b'PC=abcd', line.encode() + b'PC=abcd')
             with self.assertRaises(ValueError):
-                parse_run(runs[0])
+                parse_run(runs[0], 1)
+
+    def test_compare_every_ae92_byte_without_printing(self):
+        for second in ('a1', 'a2'):
+            runs = [run(), run(1), run(), run(1)]
+            for result, value in zip(runs, ('a1', 'a1', 'a1', second)):
+                prefix = 'Experimental ignored AE92 F800 write PC=ae92 value='
+                lines = f'{prefix}00\n{prefix}{value}\n'
+                result.stdout = result.stdout.replace(b'PC=abcd', lines.encode() + b'PC=abcd')
+            log = StringIO()
+            with patch('tools.compare_polls.subprocess.run', side_effect=runs), redirect_stdout(log):
+                self.assertEqual(compare(b'', 'probe', 2), second == 'a1')
+            self.assertNotIn('value=', log.getvalue())
+            self.assertEqual(log.getvalue().count('ae92=2'), 4)
 
     def test_first_e7_write_is_compared_privately(self):
         runs = [run(0), run(1), run(0), run(1)]
