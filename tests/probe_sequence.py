@@ -72,6 +72,37 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn(f'data={target} read stop=unmapped', log)
 
+    def test_bounded_retries(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        batch = [byte for i in range(5) for byte in (9, 0xf1, i, 0xf8)]
+        args = FORWARD + TRACE + ['--f8-retries']
+        for n in range(9):
+            opts = args + [str(n)]
+            status, log = probe(opts, [], (batch + read) * (n + 1) + batch)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('F8 sequence'), 5 * (n + 1))
+            samples = [line[-2:] for line in log.splitlines() if line.startswith('Injected F9BF')]
+            self.assertEqual(samples, ['00'] + ['01'] * n + ['00'])
+            self.assertIn('data=f800 write=00 stop=unmapped', log)
+        for tail in [batch + batch, batch + read + read, batch[:-4] + read]:
+            status, log = probe(args + ['1'], [], tail)
+            self.assertEqual(status, 1)
+            self.assertLessEqual(log.count('F8 sequence'), 5)
+        for bad in [[], ['9'], ['00'], ['1', '--second-f9bf', '00'], ['0', '--f8-retries', '1']]:
+            self.assertEqual(probe(args + bad, [])[0], 2)
+
+    def test_after_sample(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        opts = FORWARD + TRACE + ['--after-f9bf', 'a5']
+        self.assertEqual(probe(opts, [])[0], 2)
+        opts += ['--f8-retries', '0']
+        stores = [(i, 0) for i in range(5)]
+        for tail, stop in [(read, 'data=f9bf read'), ([9, 0xf1, 0, 0xf8], 'data=f800 write=a5')]:
+            status, log = probe(opts, stores, read * 2 + tail)
+            self.assertEqual(status, 1)
+            self.assertIn(stop + ' stop=unmapped', log)
+            self.assertEqual(log.count('Injected F9BF read'), 3)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])

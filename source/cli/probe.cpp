@@ -7,8 +7,10 @@
 
 int main(int argc, char** argv) {
     d50::Bus b;
-    bool forward=false;
-    std::optional<d50::Byte> secondSample;
+    bool forward=false, retryPending=false;
+    std::optional<unsigned> retries;
+    std::optional<d50::Byte> secondSample, afterSample;
+    bool finalPending=false;
     auto read = [](auto& block) {
         return bool(std::cin.read(reinterpret_cast<char*>(block.data()), block.size()));
     };
@@ -25,17 +27,21 @@ int main(int argc, char** argv) {
                 std::cout << "Experimental ignored write address=" << std::setw(4)
                           << address << " value=" << std::setw(2) << unsigned(value) << '\n';
             };
-        } else if ((arg=="--f9bf" || arg=="--second-f9bf") && ++i<argc) {
+        } else if ((arg=="--f9bf" || arg=="--second-f9bf" || arg=="--after-f9bf") && ++i<argc) {
             std::string_view hex(argv[i]);
-            auto& slot=arg=="--f9bf" ? b.f9bfSample : secondSample;
+            auto& slot=arg=="--f9bf" ? b.f9bfSample :
+                       arg=="--second-f9bf" ? secondSample : afterSample;
             if (hex.size()!=2 || slot) return 2;
             unsigned value=0;
             const auto end=hex.data()+hex.size();
             auto parsed=std::from_chars(hex.data(),end,value,16);
             if (parsed.ec!=std::errc{} || parsed.ptr!=end) return 2;
             slot=d50::Byte(value);
-            std::cout << (arg=="--f9bf" ? "Experimental F9BF sample armed: " :
-                         "Experimental second F9BF sample requested: ") << hex << '\n';
+            std::cout << "Experimental sample " << arg << " requested: " << hex << '\n';
+        } else if (arg=="--f8-retries" && ++i<argc) {
+            std::string_view count(argv[i]);
+            if (retries || count.size()!=1 || count[0]<'0' || count[0]>'8') return 2;
+            retries=count[0]-'0';
         } else if (arg=="--forward-f9bf") {
             forward=true;
         } else if (arg=="--trace-f8-sequence") {
@@ -52,6 +58,8 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
+    if (afterSample && !retries) return 2;
+    if (retries && (secondSample || !b.tracePostForward)) return 2;
     if (secondSample && !b.tracePostForward) return 2;
     if (b.tracePostForward && !forward) return 2;
     if (forward && !b.f9bfSample) return 2;
@@ -73,12 +81,31 @@ int main(int argc, char** argv) {
             b.expectedForward=sample;
             forward=false;
         }
-        // Only a completed ordered pass can arm the second one-shot read.
-        if (secondSample && nextStore==0xf804 && !b.nextF8Store && result==d50::Status::ran) {
-            b.f9bfSample=secondSample;
-            secondSample.reset();
+        const bool consumed=sample && !b.f9bfSample;
+        if (finalPending && consumed && result==d50::Status::ran) {
+            b.f9bfSample=afterSample;
+            finalPending=false;
         }
-        if (sample && !b.f9bfSample)
+        // A retry starts only after the firmware consumes the simulated status.
+        if (retryPending && consumed && result==d50::Status::ran) {
+            b.nextF8Store=0xf800;
+            retryPending=false;
+        }
+        if (nextStore==0xf804 && !b.nextF8Store && result==d50::Status::ran) {
+            if (retries) {
+                retryPending=*retries>0;
+                b.f9bfSample=retryPending ? 1 : 0;
+                if (retryPending) --*retries;
+                else {
+                    finalPending=afterSample.has_value();
+                    retries.reset();
+                }
+            } else if (secondSample) {
+                b.f9bfSample=secondSample;
+                secondSample.reset();
+            }
+        }
+        if (consumed)
             std::cout << "Injected F9BF read PC=" << std::setw(4) << start
                       << " value=" << std::setw(2) << unsigned(*sample) << '\n';
         if (i>=64 && result==d50::Status::ran) continue;
