@@ -54,6 +54,8 @@ python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --for
 
 After successful forwarding, the last flag logs and discards one ordered set of writes to 0xF800 through 0xF804. Unlike the earlier zero initialization, these bytes can have any value. Unexpected F8 addresses, reads and a second pass still stop the probe. The supplied 5A is a test value. No device is identified by this experiment.
 
+Append `--second-f9bf 5a` to the sequence command to supply one more test byte at 0xF9BF. The probe arms this read only after the ordered five writes have completed. A premature read, a third read or another forwarded store still stops the probe. No value is assumed for the physical device.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

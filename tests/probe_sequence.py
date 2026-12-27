@@ -8,13 +8,13 @@ FORWARD = ['--f9bf', '00', '--forward-f9bf']
 TRACE = ['--trace-f8-sequence']
 
 
-def probe(args, stores):
+def probe(args, stores, tail=(9, 0xf0, 0, 0xf8)):
     image = bytearray(8192 + 65536 + 524288)
     image[0:2] = bytes([0, 1])
     code = bytearray([9, 0xf0, 0xbf, 0xf9, 9, 0xf1, 0, 0xf8])
     for low, value in stores:
         code.extend([0xb9, value, 9, 0xf1, low, 0xf8])
-    code.extend([9, 0xf0, 0, 0xf8])
+    code.extend(tail)
     image[256:256+len(code)] = code
     result = subprocess.run([PROBE, *args], input=image, capture_output=True, timeout=10)
     return result.returncode, result.stdout.decode()
@@ -29,6 +29,38 @@ class SequenceTests(unittest.TestCase):
         for low, value in writes:
             self.assertIn(f'F8 sequence address=f80{low} ignored value={value:02x}', log)
         self.assertIn('data=f800 write=63 stop=unmapped', log)
+
+    def test_second_read_is_single_use(self):
+        stores = list(enumerate(range(5)))
+        read = [9, 0xf0, 0xbf, 0xf9]
+        write = [9, 0xf1, 0, 0xf8]
+        args = FORWARD + TRACE
+        self.assertIn('data=f9bf read stop=unmapped', probe(args, stores, read)[1])
+        for sample in ['00', 'a5', 'ff']:
+            opts = args + ['--second-f9bf', sample]
+            status, log = probe(opts, stores, read + read)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('Injected F9BF read'), 2)
+            self.assertIn('data=f9bf read stop=unmapped', log)
+            # The second sample must never authorize another forwarded store.
+            status, log = probe(opts, stores, read + write)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('ignored F800 transfer'), 1)
+            self.assertIn(f'data=f800 write={sample} stop=unmapped', log)
+
+    def test_second_read_requires_complete_sequence(self):
+        second = ['--second-f9bf', '00']
+        read = [9, 0xf0, 0xbf, 0xf9]
+        for n in range(5):
+            status, log = probe(FORWARD + TRACE + second, [(i, 0) for i in range(n)], read)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('Injected F9BF read'), 1)
+            self.assertIn('data=f9bf read stop=unmapped', log)
+        for args in [second, FORWARD + second, FORWARD + TRACE + second + second,
+                     FORWARD + TRACE + ['--second-f9bf'],
+                     FORWARD + TRACE + ['--second-f9bf', 'gg'],
+                     FORWARD + TRACE + ['--second-f9bf', '0']]:
+            self.assertEqual(probe(args, [])[0], 2)
 
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
