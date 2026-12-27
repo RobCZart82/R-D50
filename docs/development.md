@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Track auxiliary carry in byte operations
+
+Byte addition, subtraction and comparison update AC at bit 3, including carry and borrow inputs. Logical operations preserve the previous state. AC is unknown at startup and after word arithmetic pending device-specific evidence. See [CPU references](sources.md). All 655,360 arithmetic cases now check AC against low-nibble arithmetic. Five C++ test programs, eight Python unit tests and two CLI cases passed. Next extend short-address arithmetic using these flags.
+
 ## 2026-12-27 — 16-bit arithmetic and comparison
 
 Implemented ADDW, SUBW and CMPW with immediate, aligned short-address and register-pair operands. The [78K/III decoder and Renesas Appendix A](sources.md) give the layouts and affected flags. AC remains unmodeled. Five C++ test programs, eight Python unit tests, two CLI cases and the ALU suite under UBSan passed. Coverage includes 1,179,648 immediate operations, all source/destination pair combinations and truncated instructions. No local 2.22 ROM or Apple Silicon host was available. Next check auxiliary carry and the remaining short-address arithmetic forms.
