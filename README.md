@@ -39,6 +39,14 @@ Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name
 
 Append `--register-ram` to a reset trace to test whether the CPU register banks share internal data RAM at 0xFE80–0xFEFF. RB7 starts at 0xFE80 and RB0 at 0xFEF0. Short and absolute data accesses see the same register bytes even when another bank is selected. This experiment is independent of `--bank`, which selects the external memory window. The default keeps register storage separate. A block transfer that would overwrite its own active C, DE or source HL stops as unsupported before that byte. Earlier transfers remain committed.
 
+Use `--compare-register-ram` instead of `--register-ram` to execute both layouts in lockstep. For example, run the following command and repeat it with `--mirror` for the other reset path.
+
+```sh
+python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --forward-f9bf --trace-f8-sequence --f8-retries 0 --after-f9bf 00 --forward-after-f9bf --compare-register-ram
+```
+
+The first difference reports the zero-based instruction number, starting PC and field. The flat run continues with its usual trace and exit code. The comparison checks instruction status, PC, SP, fault details, all register banks, flags, SFRs and consumption of experimental inputs. It does not compare the underlying RAM arrays or establish hardware accuracy. A match through an early stop only covers the instructions reached. The comparison line omits data bytes. Keep the ordinary probe output local because it can include write values.
+
 For a speculative startup trace, append `--bank 4 --trace-e7` to either command. This logs and discards writes to 0xE702 and 0xE703 without simulating device effects. Omit the trace flag to stop at the first such write.
 
 Use `--bank 4 --trace-f8-init` to include the E7 trace and discard up to 32 ordered passes of zero writes to 0xF800 through 0xF804. The limit bounds diagnostic output and has no hardware significance. Other F8 accesses still fault. This experiment does not emulate the peripheral.

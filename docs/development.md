@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Compare register RAM layouts instruction by instruction
+
+Added --compare-register-ram. A private second CPU and bus execute the register-mapped path with the same diagnostic inputs as the flat probe. The first difference reports the step, instruction PC and category without data bytes. The flat trace and return code continue unchanged. This compares CPU state and input consumption, not the underlying memory arrays or hardware timing.
+
+The first new CLI test failed on the previous probe. Tests now detect a temporary difference past the normal 64-step trace, verify matching poll and retry sequences without duplicate output, distinguish a transfer collision and reject a false match at the step limit. Seven C++ suites, twelve Python tests and twenty-three CLI cases passed on Linux. The bank and CLI suites also passed under UBSan. No real firmware was available. Next compare both 2.22 reset paths on the Mac and keep the default layout until measured.
+
 ## 2026-12-27 — Alternate register selection and implicit operands
 
 Added SEL RBn,ALT, SWRS and PSWL.RSS bit operations using the [register tables and instruction references](sources.md). The functional X, A, C and B names move to R4–R7 when RSS is set. Encoded register numbers remain absolute. Transfers protect the currently active counter even in the optional register RAM layout. Plain SEL restores the primary set.
