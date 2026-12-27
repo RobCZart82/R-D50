@@ -82,6 +82,12 @@ struct Cpu {
         return Status::ran;
     }
 
+    static void moveByte(Byte& dst, Byte& src, bool exchange) {
+        const Byte old=dst;
+        dst=src;
+        if (exchange) src=old;
+    }
+
     void adjustByte(Byte& value, bool decrement) {
         const bool carry=flags.carry;
         value=flags.apply(decrement ? 2 : 0,value,1);
@@ -152,11 +158,24 @@ struct Cpu {
             pc+=4;
             return Status::ran;
         }
+        if (*op==0x24 || *op==0x25) { // MOV/XCH r,r or MOVW/XCHW rp,rp
+            const auto arg=b.read(Word(pc+1));
+            if (!arg) return Status::unmapped;
+            const unsigned dst=*arg >> 4;
+            if (*arg & 8) {
+                if (dst & 1) return Status::unsupported;
+                const unsigned src=pairIndex(*arg);
+                const Word old=pair(dst);
+                setPair(dst,pair(src));
+                if (*op==0x25) setPair(src,old);
+            } else {
+                moveByte(registers[dst],registers[*arg & 7],*op==0x25);
+            }
+            pc+=2;
+            return Status::ran;
+        }
         if ((*op & 0xf0)==0xd0) { // MOV A,r / XCH A,r (RSS=0)
-            auto& source=registers[*op & 7];
-            const Byte oldA=registers[1];
-            registers[1]=source;
-            if (*op & 8) source=oldA;
+            moveByte(registers[1],registers[*op & 7],(*op & 8)!=0);
             ++pc;
             return Status::ran;
         }
@@ -351,9 +370,7 @@ struct Cpu {
             auto& target=shortByte(*dst);
             auto& source=shortByte(*src);
             if (*op==0x38 || *op==0x39) {
-                const Byte old=target;
-                target=source;
-                if (*op==0x39) source=old;
+                moveByte(target,source,*op==0x39);
             } else {
                 const Byte result=flags.apply(*op & 7,target,source);
                 if (*op!=0x7f) target=result;

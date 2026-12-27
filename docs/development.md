@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Register and register-pair transfers
+
+Implemented 24/25 MOV, XCH, MOVW and XCHW using the [78K/III decoder](sources.md) in the existing single register bank. All 512 opcode and operand combinations now check every register, flag preservation and PC, including 128 reserved forms. The new test failed on the previous core. Six CTest suites, eight Python unit tests and the addressing suite under UBSan passed on Apple Silicon.
+
+Local 2.22 traces in both reset modes reproduced the baseline. The unselected window stops at 0xADD5 after 6,090 steps. With bank 4, F8 initialization, sample 5A, forwarding and one F8 sequence, a second read at 0xF9BF stops at 0xAE31 after 6,851 steps. Next isolate that read in the opt-in probe. No audio test yet.
+
 ## 2026-12-27 — Moves, exchanges and word arithmetic between short addresses
 
 Implemented 38/39, 2A and 3C–3F using the source-first layout in the [78K/III references](sources.md). MOV and XCH preserve flags at both widths. Word arithmetic uses the existing ALU, and CMPW leaves memory intact. Tests cover SFR and RAM boundaries, aliases, overflow, borrow, rejected odd addresses and missing operands. Five C++ programs, eight Python unit tests, two CLI cases and the addressing suite under UBSan passed. No 2.22 boot or audio test was possible here. Next check register and register-pair transfer encodings.

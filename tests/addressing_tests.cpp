@@ -182,4 +182,32 @@ int main() {
         CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe);
         CHECK(cpu.shortRam==ram && cpu.sfr==sfr && unchanged());
     }
+
+    // Source pair codes alternate between the lower and upper register sets.
+    constexpr unsigned pairBase[]={0,8,2,10,4,12,6,14};
+    for (Byte op : {0x24,0x25}) {
+        for (unsigned code=0; code<256; ++code) {
+            for (unsigned i=0; i<16; ++i) cpu.registers[i]=Byte(0x40+i);
+            auto expected=cpu.registers;
+            const auto outcome=run({op,Byte(code)});
+            const unsigned dst=code/16, mode=code%16;
+            if (mode>=8 && dst%2) {
+                CHECK(outcome==Status::unsupported && cpu.pc==0x100);
+            } else {
+                CHECK(outcome==Status::ran && cpu.pc==0x102);
+                const unsigned src=mode<8 ? mode : pairBase[mode-8];
+                const unsigned width=mode<8 ? 1 : 2;
+                for (unsigned i=0; i<width; ++i) {
+                    expected[dst+i]=Byte(0x40+src+i);
+                    if (op==0x25) expected[src+i]=Byte(0x40+dst+i);
+                }
+            }
+            CHECK(cpu.registers==expected && unchanged());
+        }
+        const auto before=cpu.registers;
+        cpu.pc=0xdfff;
+        CHECK(bus.write(cpu.pc,op));
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff);
+        CHECK(cpu.registers==before && unchanged());
+    }
 }
