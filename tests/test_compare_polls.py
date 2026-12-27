@@ -50,3 +50,23 @@ class ComparisonTests(unittest.TestCase):
             self.assertFalse(compare(b'', 'probe'))
         self.assertEqual(log.getvalue().count('first_io=e703 write'), 4)
         self.assertNotIn('value=', log.getvalue())
+
+    def test_ae92_rejects_bad_event_order_and_data(self):
+        for steps in [('30',), ('11', '11'), ('11', '10'), ('15 value=72',)]:
+            result = run()
+            events = ''.join(f'Experimental AE92 ignored F800 write step={step}\n' for step in steps)
+            result.stdout = result.stdout.replace(b'PC=abcd', events.encode() + b'PC=abcd')
+            with self.assertRaisesRegex(ValueError, 'invalid AE92 write sequence'):
+                parse_run(result)
+        result = run()
+        result.stdout = b'Experimental AE92 ignored F800 write step=1\n' + result.stdout
+        with self.assertRaises(ValueError):
+            parse_run(result)
+
+    def test_ae92_checks_each_step_even_when_stops_match(self):
+        runs = [run(0), run(1), run(0), run(1)]
+        for result, step in zip(runs, (12, 14, 12, 15)):
+            line = f'Experimental AE92 ignored F800 write step={step}\n'
+            result.stdout = result.stdout.replace(b'PC=abcd', line.encode() + b'PC=abcd')
+        with patch('tools.compare_polls.subprocess.run', side_effect=runs), redirect_stdout(StringIO()):
+            self.assertFalse(compare(b'', 'probe', ae92_writes=1))

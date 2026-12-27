@@ -82,6 +82,19 @@ After building the probe, run `python3 tools/compare_polls.py /path/to/d50.zip`.
 
 The summary shows the first observed high-address I/O after that transfer (an E7 trace write or unmapped data access at 0xE000 or above), then the stop record. It omits data bytes. The comparison checks the first observed write, stop details and step counts after subtracting two instructions per extra poll. Exit 0 means the observations agree, even if execution stopped on an unsupported instruction. Exit 1 indicates a mismatch or unconfirmed transfer. Exit 2 indicates an incomplete comparison. This does not verify boot or audio.
 
+### Optional AE92 write experiment
+
+Run the comparison without extra options first. If all four paths reach the F800 write at AE92, try one write before increasing the limit.
+
+```sh
+python3 tools/compare_polls.py /path/to/d50.zip --ae92-writes 1
+python3 tools/compare_polls.py /path/to/d50.zip --ae92-writes 127
+```
+
+With bank 4 and `--forward-after-f9bf`, the probe can discard up to N absolute stores from A to F800 at AE92 after the AE38 read and successful AE3F transfer. N ranges from 1 to 127. Reads and other store sites remain unmapped. No readback or peripheral timing is simulated.
+
+The comparison requires exactly N events per run and checks each instruction count after adjusting for extra polls. The first I/O can now be an ignored AE92 write. These events contain only step numbers, so the comparison cannot detect changes in their payloads. Omitting the option preserves the original stop.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

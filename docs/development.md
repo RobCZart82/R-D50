@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Bound the AE92 write experiment across four reset traces
+
+Added --ae92-writes N to the probe and tools/compare_polls.py. The optional experiment accepts 1–127 absolute stores from A to F800 at AE92 only in bank 4 after the AE38 poll and successful AE3F follow-up. Both RAM layouts receive the same one-instruction permission. The comparison requires the requested number of writes and compares each poll-adjusted step. AE92 events omit payloads. Normal execution still faults on that access. The store form is a hypothesis pending a local 2.22 check.
+
+The two new CLI tests failed before implementation. A synthetic loop now connects AE92 to the indexed load at AE9C in both reset modes with zero and one extra poll. Tests cover the default stop, budgets 1, 2 and 127, incomplete runs, wrong sites, reads, malformed events and different write steps despite identical stops. Seven C++ suites, fourteen Python tests and twenty-five CLI cases passed on Linux. The addressing and CLI tests also passed under UBSan. No real ROM or Apple Silicon REAPER was available. Next repeat the baseline and both documented limits locally before drawing any peripheral or boot conclusions.
+
 ## 2026-12-27 — Execute 78312 indexed byte operations
 
 Implemented 0A byte loads, stores, exchange and arithmetic or logical operations for DE, A, HL and B using the [indexed addressing references](sources.md). This includes mode 30 observed at AE9C in the earlier Mac experiment. The index uses the selected bank and active register set. CMP never writes. A failed write leaves flags and the accumulator unchanged. The 78312 word variants remain unsupported.
