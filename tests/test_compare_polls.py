@@ -70,3 +70,35 @@ class ComparisonTests(unittest.TestCase):
             result.stdout = result.stdout.replace(b'PC=abcd', line.encode() + b'PC=abcd')
         with patch('tools.compare_polls.subprocess.run', side_effect=runs), redirect_stdout(StringIO()):
             self.assertFalse(compare(b'', 'probe', ae92_writes=1))
+
+    def test_require_exactly_one_valid_layout_record(self):
+        match = b'Register RAM matched through stop\n'
+        delta = b'Register RAM difference step=30 PC=abcd field=status\n'
+        for record in (b'', match * 2, match + delta, delta * 2,
+                       delta.replace(b'30', b'31'), delta.replace(b'abcd', b'ffff'),
+                       delta.replace(b'status', b'unknown'), delta.replace(b'\n', b' value=72\n')):
+            result = run()
+            result.stdout = record + result.stdout
+            with self.assertRaisesRegex(ValueError, 'register RAM'):
+                parse_run(result, compare_ram=True)
+        result = run()
+        result.stdout = delta + result.stdout
+        self.assertEqual(parse_run(result, compare_ram=True).ram, 'difference step=30 PC=abcd field=status')
+        with self.assertRaises(ValueError):
+            parse_run(result)
+
+    def test_one_transient_layout_difference_fails_all_path_comparison(self):
+        runs = [run(), run(1), run(), run(1)]
+        for i, result in enumerate(runs):
+            record = ('difference step=7 PC=0104 field=registers' if i == 1
+                      else 'matched through stop')
+            result.stdout = f'Register RAM {record}\n'.encode() + result.stdout
+        log = StringIO()
+        with patch('tools.compare_polls.subprocess.run', side_effect=runs) as calls, redirect_stdout(log):
+            self.assertFalse(compare(b'', 'probe', compare_ram=True))
+        self.assertEqual(calls.call_count, 4)
+        for args, _ in calls.call_args_list:
+            self.assertEqual(args[0].count('--compare-register-ram'), 1)
+        self.assertEqual(log.getvalue().count('ram=matched'), 3)
+        self.assertIn('internal polls=1 transfer=ok ram=difference step=7 PC=0104 field=registers', log.getvalue())
+        self.assertNotIn('write=', log.getvalue())

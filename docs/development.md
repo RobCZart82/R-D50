@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Compare register RAM on all four reset paths
+
+Added --compare-register-ram to tools/compare_polls.py. It requests a lockstep comparison for each reset and poll combination, including optional AE92 experiments. Any transient difference fails the comparison even if the flat stops agree. The summary includes only validated step, PC and category metadata. Missing or conflicting reports are errors. Default output is unchanged.
+
+The new tests failed before integration. The synthetic CLI test catches a temporary RB7 change on all four paths at steps 12 and 14. Separate tests cover mixed results, malformed records and matching AE92 traces through 127 writes. Seven C++ suites, sixteen Python tests and twenty-seven CLI cases passed on Linux. No local 2.22 archive was available to determine which RAM layout better matches hardware. Next prepare isolated sample decoding for the audio path.
+
 ## 2026-12-27 — Execute register-indirect byte operations and guard pointer updates
 
 Added the 0x16 indirect byte forms for DE, HL, VP and UP using the [register-indirect reference](sources.md). The short MOV forms share their pointer handling. DE and HL advance or retreat only after successful access. The experimental register RAM layout rejects stores into either byte of their own updating pointer until that ordering is established. Flat RAM keeps the existing behavior.
