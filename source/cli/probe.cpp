@@ -8,6 +8,7 @@
 int main(int argc, char** argv) {
     d50::Bus b;
     bool forward=false;
+    std::optional<d50::Byte> secondSample;
     auto read = [](auto& block) {
         return bool(std::cin.read(reinterpret_cast<char*>(block.data()), block.size()));
     };
@@ -24,15 +25,17 @@ int main(int argc, char** argv) {
                 std::cout << "Experimental ignored write address=" << std::setw(4)
                           << address << " value=" << std::setw(2) << unsigned(value) << '\n';
             };
-        } else if (arg=="--f9bf" && ++i<argc) {
+        } else if ((arg=="--f9bf" || arg=="--second-f9bf") && ++i<argc) {
             std::string_view hex(argv[i]);
-            if (hex.size()!=2 || b.f9bfSample) return 2;
+            auto& slot=arg=="--f9bf" ? b.f9bfSample : secondSample;
+            if (hex.size()!=2 || slot) return 2;
             unsigned value=0;
             const auto end=hex.data()+hex.size();
             auto parsed=std::from_chars(hex.data(),end,value,16);
             if (parsed.ec!=std::errc{} || parsed.ptr!=end) return 2;
-            b.f9bfSample=d50::Byte(value);
-            std::cout << "Experimental F9BF sample armed: " << hex << '\n';
+            slot=d50::Byte(value);
+            std::cout << (arg=="--f9bf" ? "Experimental F9BF sample armed: " :
+                         "Experimental second F9BF sample requested: ") << hex << '\n';
         } else if (arg=="--forward-f9bf") {
             forward=true;
         } else if (arg=="--trace-f8-sequence") {
@@ -49,6 +52,7 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
+    if (secondSample && !b.tracePostForward) return 2;
     if (b.tracePostForward && !forward) return 2;
     if (forward && !b.f9bfSample) return 2;
     d50::Cpu cpu(b);
@@ -57,6 +61,7 @@ int main(int argc, char** argv) {
         const auto start = cpu.pc, stack = cpu.sp;
         const auto sample=b.f9bfSample;
         const auto expected=b.expectedForward;
+        const auto nextStore=b.nextF8Store;
         auto result=cpu.step(b);
         if (expected && !b.expectedForward) {
             std::cout << "Experimental ignored F800 transfer PC=" << std::setw(4)
@@ -64,7 +69,15 @@ int main(int argc, char** argv) {
             if (b.tracePostForward && result==d50::Status::ran) b.nextF8Store=0xf800;
         }
         b.expectedForward.reset();
-        if (forward && sample && !b.f9bfSample) b.expectedForward=sample;
+        if (forward && sample && !b.f9bfSample) {
+            b.expectedForward=sample;
+            forward=false;
+        }
+        // Only a completed ordered pass can arm the second one-shot read.
+        if (secondSample && nextStore==0xf804 && !b.nextF8Store && result==d50::Status::ran) {
+            b.f9bfSample=secondSample;
+            secondSample.reset();
+        }
         if (sample && !b.f9bfSample)
             std::cout << "Injected F9BF read PC=" << std::setw(4) << start
                       << " value=" << std::setw(2) << unsigned(*sample) << '\n';

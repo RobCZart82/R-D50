@@ -315,6 +315,17 @@ struct Cpu {
             pc+=3;
             return Status::ran;
         }
+        if (*op==0x03) { // BF/BT X.bit or A.bit (RSS=0)
+            const auto mode=b.read(Word(pc+1));
+            if (!mode) return Status::unmapped;
+            if ((*mode & 0xe0)!=0xa0) return Status::unsupported;
+            const auto disp=b.read(Word(pc+2));
+            if (!disp) return Status::unmapped;
+            const Byte value=registers[(*mode >> 3) & 1];
+            const bool set=(value & (1u << (*mode & 7)))!=0;
+            relativeBranch(3,*disp,set==bool(*mode & 0x10));
+            return Status::ran;
+        }
         if (*op==0x07) {
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;

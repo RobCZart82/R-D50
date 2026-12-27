@@ -2,6 +2,18 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Register bit branches in the 2.22 probe
+
+Implemented BF and BT on X and A for the current RSS=0 model from the [78K/III decoder](sources.md). The regression failed before implementation. Checked 16,384 combinations of bit, register, value, condition and displacement limit plus truncated instructions. A synthetic CLI test links the second read to a branch. Six CTest suites including five CLI cases, eight Python unit tests and the addressing suite under UBSan passed on Apple Silicon.
+
+Repeated the 512 local 2.22 trials. In both reset modes all even second samples led to another 0xF9BF read at 0xAE38 after 6,853 steps. All odd samples led to a new 0xF800 write at 0xAE0B after 6,854 steps. The first sample was fixed at 5A. Neither result establishes the actual device response. The default stop is unchanged. Next investigate the repeat sequence with an explicit bound and compare both paths. No audio yet.
+
+## 2026-12-27 — One additional diagnostic read after the F8 sequence
+
+Added an optional second F9BF sample to the CLI. It requires a completed ordered F8 sequence and cannot rearm forwarding. Synthetic CLI tests reject premature reads, repeated forwarding, invalid inputs and a third read. Both new cases failed before implementation. Six CTest suites and eight Python unit tests passed on Apple Silicon.
+
+With the previous bank 4 experiment and every possible second sample, both local 2.22 reset modes stopped at 0xAE35 after 6,852 steps (512 runs). Default and single-sample stops stayed at 0xADD5 and 0xAE31. Next implement the register bit branch reached there. The peripheral remains unidentified.
+
 ## 2026-12-27 — Register and register-pair transfers
 
 Implemented 24/25 MOV, XCH, MOVW and XCHW using the [78K/III decoder](sources.md) in the existing single register bank. All 512 opcode and operand combinations now check every register, flag preservation and PC, including 128 reserved forms. The new test failed on the previous core. Six CTest suites, eight Python unit tests and the addressing suite under UBSan passed on Apple Silicon.
