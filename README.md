@@ -27,6 +27,8 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 
 The [integration test](tests/event_tests.cpp) connects synthetic CPU writes to these events using a test-only mapping and compares mono output with a timestamped stereo replay. It checks the data path without assigning real sound functions to F800 or F801. The regular CPU probe never starts a voice.
 
+[The optional F8 bridge](source/core/experimental_bridge.hpp) connects a reset session to a prepared clocked mixer. Enable `captureF8` on a fresh bus and configure the initial sample and forwarding explicitly. Keep the CPU, bus and mixer alive for the lifetime of the bridge. Each step takes a nondecreasing tick and a decoder that returns at most one optional `TimedEvent` for a complete five-byte sequence. The bridge timestamps the event at the final store. A rejected event pauses stepping until the caller retries or discards it. No decoder or timing model is enabled in the probe. The [synthetic test](tests/bridge_tests.cpp) defines its own byte layout solely to exercise stereo output.
+
 ## Build and test
 
 Requires CMake 3.16+, C++17 and Python 3.9+. Run from the repository root with a single-configuration generator.

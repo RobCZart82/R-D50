@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Deliver complete experimental F8 sequences to a clocked mixer
+
+Added opt-in, per-bus capture of the five ordered stores after forwarding. F8Bridge passes completed sequences to a caller-supplied decoder and timestamps any returned PCM event at the final store. The caller supplies ticks. On scheduling failure the bridge retains the event and pauses CPU stepping until retry or explicit discard. The test decoder is synthetic. The default probe has no audio mapping or extra access permission.
+
+Two interleaved CPU instances produced independent stereo output. Tests cover scalar and block stores, a declined sequence, backwards time, queue pressure, retry without executing stores twice, invalid slots and incomplete or faulted transfers. Fourteen C++ suites, nineteen Python tests and thirty-five CLI cases passed on Linux. Bridge and CLI tests also passed ASan and UBSan with leak detection disabled. Next validate the reset paths and peripheral semantics with local 2.22 evidence before assigning a device decoder. No real ROM or Apple Silicon REAPER was available.
+
 ## 2026-12-28 — Recognize complete F8 block writes in a reusable session
 
 Extracted the optional F9BF and F800 exchange from the CLI into F8Session. One step reports the input, transfer kind and sequence completion. The previous probe checked whether the instruction started its stores at F804, missing MOVM and MOVBK blocks starting earlier. The session now detects the transition from an armed address to a completed sequence on a successful instruction. The CLI keeps its layout comparison and logging. Default bus permissions are unchanged.

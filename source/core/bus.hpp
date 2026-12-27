@@ -48,6 +48,10 @@ struct Bus {
     // Separate from the initialization sink. No values are returned on reads.
     std::optional<std::uint16_t> nextF8Store;
     void (*tracePostForward)(std::uint16_t, Byte) = nullptr;
+    // Optional per-instance capture of ordered post-forward stores only.
+    bool captureF8=false;
+    Memory<5> f8Bytes{};
+    bool sequenceEnabled() const { return tracePostForward || captureF8; }
     unsigned f8Writes = 0;
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
@@ -57,8 +61,9 @@ struct Bus {
             traceE7Write(a, v);
         else if (a == 0xf800 && expectedForward == v)
             expectedForward.reset();
-        else if (tracePostForward && nextF8Store == a && a >= 0xf800 && a <= 0xf804) {
-            tracePostForward(a, v);
+        else if (sequenceEnabled() && nextF8Store == a && a >= 0xf800 && a <= 0xf804) {
+            if (captureF8) f8Bytes[a-0xf800]=v;
+            if (tracePostForward) tracePostForward(a, v);
             if (a == 0xf804) nextF8Store.reset();
             else ++*nextF8Store;
         } else if (traceF8Write && f8Writes < 32 * 5 && a == 0xf800 + f8Writes % 5 && v == 0) {
