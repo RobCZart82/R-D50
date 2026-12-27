@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Trace one ordered post-transfer sequence
+
+Added an explicit --trace-f8-sequence experiment after successful F9BF forwarding. It accepts a single ascending F800–F804 write sequence without inventing readback. The four C++ test binaries, eight Python unit tests and two new CLI integration cases passed when run directly. The integration cases cover a zero injected sample, mixed values, wrong order, reads and a second pass. Local firmware was unavailable. Next compare the measured values and stop PC from a local 2.22 run with the scanner candidates.
+
 ## 2026-12-27 — Identify candidate F8 write sequences
 
 The offline I/O scanner now groups consecutive F800 through F804 stores. It tracks intervening MOV A,#byte instructions and prints ?? for the unknown incoming accumulator. Run `python3 tools/io_sites.py /path/to/d50.zip` locally. Static matches do not establish execution. Four C++ test binaries and eight Python tests passed on synthetic inputs. No local ROM was available for this run. Next capture one ordered sequence after the forwarded transfer during execution.
