@@ -13,7 +13,8 @@ int main(int argc, char** argv) {
     bool forward=false, retryPending=false;
     std::optional<unsigned> retries, polls;
     std::optional<d50::Byte> secondSample, afterSample;
-    bool forwardAfter=false;
+    bool forwardAfter=false, reachedAE3F=false;
+    unsigned ae92Remaining=0;
     enum class Phase { idle, finalStatus, followUpRead, bitTest, followUpStore };
     Phase phase=Phase::idle;
     auto read = [](auto& block) {
@@ -48,6 +49,12 @@ int main(int argc, char** argv) {
             auto& slot=arg=="--f8-retries" ? retries : polls;
             if (slot || count.size()!=1 || count[0]<'0' || count[0]>'8') return 2;
             slot=count[0]-'0';
+        } else if (arg=="--ae92-writes" && ++i<argc) {
+            const std::string_view count(argv[i]);
+            if (ae92Remaining || count.empty() || count.front()=='0') return 2;
+            const auto end=count.data()+count.size();
+            const auto parsed=std::from_chars(count.data(),end,ae92Remaining);
+            if (parsed.ec!=std::errc{} || parsed.ptr!=end || ae92Remaining>127) return 2;
         } else if (arg=="--forward-f9bf") {
             forward=true;
         } else if (arg=="--forward-after-f9bf") {
@@ -73,6 +80,7 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
+    if (ae92Remaining && (!forwardAfter || b.bank!=4)) return 2;
     if ((forwardAfter || polls) && !afterSample) return 2;
     if (afterSample && !retries) return 2;
     if (retries && (secondSample || !b.tracePostForward)) return 2;
@@ -93,6 +101,12 @@ int main(int argc, char** argv) {
         const auto start = cpu.pc, stack = cpu.sp;
         const auto sample=b.f9bfSample;
         const bool followUpStore=phase==Phase::followUpStore;
+        // Reuse the one-instruction sink only for MOV !F800,A at this PC.
+        // LayoutComparison copies the permission before either CPU runs.
+        const bool atAE92=ae92Remaining && reachedAE3F && start==0xae92 &&
+            b.read(start)==0x09 && b.read(start+1)==0xf1 &&
+            b.read(start+2)==0 && b.read(start+3)==0xf8;
+        if (atAE92) b.expectedForward=cpu.accumulator();
         const auto expected=b.expectedForward;
         const auto nextStore=b.nextF8Store;
         const auto mappedResult=comparison ? comparison->step(b) : d50::Status::ran;
@@ -107,7 +121,13 @@ int main(int argc, char** argv) {
                 std::cout << "Register RAM matched through stop\n";
             }
         }
-        if (expected && !b.expectedForward) {
+        if (atAE92 && !b.expectedForward && result==d50::Status::ran) {
+            --ae92Remaining;
+            std::cout << "Experimental AE92 ignored F800 write step=" << std::dec << i
+                      << std::hex << '\n';
+        } else if (expected && !b.expectedForward) {
+            if (followUpStore && result==d50::Status::ran && pollSite==0xae38 && start==0xae3f)
+                reachedAE3F=true;
             std::cout << (followUpStore ?
                           "Experimental ignored F800 follow-up PC=" :
                           "Experimental ignored F800 transfer PC=") << std::setw(4)

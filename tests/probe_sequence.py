@@ -215,19 +215,25 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(log.count('F800 follow-up'), 1)
             self.assertIn(f'data=f801 {fault} stop=unmapped', log)
 
-    def test_compare_reset_modes_and_poll_counts(self):
+    @staticmethod
+    def poll_image(tail, site=0xae38):
         # Both reset vectors initially point to the same synthetic setup.
         image = bytearray(8192 + 65536 + 524288)
         read = [9, 0xf0, 0xbf, 0xf9]
         batch = [byte for i in range(5) for byte in (9, 0xf1, i, 0xf8)]
-        setup = read + [9, 0xf1, 0, 0xf8] + batch + read + [0x2c, 0x38, 0xae]
+        setup = read + [9, 0xf1, 0, 0xf8] + batch + read + [0x2c, site & 255, site >> 8]
         for base in (0, 8192):
             image[base:base+2] = bytes([0, 1])
             image[base+256:base+256+len(setup)] = bytes(setup)
-        start = 8192 + 0xae38
+        start = 8192 + site
         loop = read + [3, 0xb9, 0xf9, 9, 0xf1, 0, 0xf8]
-        tail = [0xb9, 0x73, 9, 0xf1, 2, 0xe7, 0x67, 1, 0xf8, 0x55]
         image[start:start+len(loop+tail)] = bytes(loop + tail)
+        return image
+
+    def test_compare_reset_modes_and_poll_counts(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        tail = [0xb9, 0x73, 9, 0xf1, 2, 0xe7, 0x67, 1, 0xf8, 0x55]
+        image = self.poll_image(tail)
         log = StringIO()
         with redirect_stdout(log):
             self.assertTrue(compare(image, PROBE))
@@ -243,6 +249,58 @@ class SequenceTests(unittest.TestCase):
             image[base+260:base+264] = bytes(read)
             with redirect_stdout(StringIO()):
                 self.assertFalse(compare(image, PROBE))
+
+    def test_ae92_budget_and_indexed_read(self):
+        # Branch to the store. Read via B at AE9C and repeat with a new A.
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        start = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0x2c, 0x9c, 0xae, 0, 0, 0,
+                0x0a, 0x30, 0x60, 0x01, 0x2c, 0x92, 0xae]
+        image[start:start+len(code)] = bytes(code)
+        for base in (0, 8192):
+            image[base+0x160] = 0x76
+        for budget in (0, 1, 2, 127):
+            log = StringIO()
+            with redirect_stdout(log):
+                self.assertTrue(compare(image, PROBE, ae92_writes=budget))
+            summary = log.getvalue()
+            self.assertEqual(summary.count('first_io=f800 write'), 4)
+            self.assertEqual(summary.count('PC=ae92'), 4)
+            for polls in (0, 1):
+                steps = 13 + 4 * budget + 2 * polls
+                self.assertEqual(summary.count(f'steps={steps}\n'), 2)
+            self.assertNotIn('value=', summary)
+            self.assertNotIn('write=', summary)
+            if budget:
+                self.assertEqual(summary.count(f'ae92_writes={budget} '), 4)
+
+    def test_ae92_requires_the_observed_transfer_and_store(self):
+        opts = ['--bank', '4'] + FORWARD + TRACE + ['--f8-retries', '0',
+                '--after-f9bf', '00', '--forward-after-f9bf', '--compare-register-ram']
+        flag = ['--ae92-writes', '1']
+        def execute(image, args):
+            return subprocess.run([PROBE, *args], input=image, capture_output=True, timeout=10)
+        for site, pc, op, low, count in [(0xae38, 0xae92, 0xf1, 0, 1),
+                                         (0xae37, 0xae92, 0xf1, 0, 0),
+                                         (0xae38, 0xae91, 0xf1, 0, 0),
+                                         (0xae38, 0xae92, 0xf0, 0, 0),
+                                         (0xae38, 0xae92, 0xf1, 1, 0)]:
+            image = self.poll_image([0x2c, pc & 255, pc >> 8], site)
+            start = 8192 + pc
+            image[start:start+8] = bytes([9, op, low, 0xf8, 9, 0xf0, 0, 0xf8])
+            result = execute(image, opts + flag)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout.count(b'Experimental AE92'), count)
+            self.assertIn(b'Register RAM matched through stop', result.stdout)
+            self.assertIn(f'PC={pc+4*count:04x} SP='.encode(), result.stdout.splitlines()[-1])
+            if count:
+                self.assertIn(b'data=f800 read stop=unmapped', result.stdout)
+                with redirect_stdout(StringIO()):
+                    self.assertFalse(compare(image, PROBE, ae92_writes=2))
+        for bad in [[], ['0'], ['128'], ['-1'], ['1a'], ['1'] + flag]:
+            self.assertEqual(execute(image, opts + ['--ae92-writes'] + bad).returncode, 2)
+        for invalid in [opts[2:], ['--bank', '5'] + opts[2:], opts[:-2]]:
+            self.assertEqual(execute(image, invalid + flag).returncode, 2)
 
     def test_status_bit_round_trip(self):
         # Feed A.5 through CY and RAM, then consume the bit with BTCLR.
