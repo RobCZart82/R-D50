@@ -243,7 +243,19 @@ int main() {
 
     // The expected offsets below are relative to C000. Keep every base
     // distinct and exercise both RSS settings, including high-bit indices.
-    for (Byte prefix : {0x0a,0x06,0x17}) for (bool alt : {false,true}) {
+    struct Form {
+        Byte prefix, length;
+        unsigned count;
+        unsigned offsets[8];
+    };
+    constexpr Form forms[]={
+        {0x0a,4,4,{0x101,0x82,0x203,0xf4}},
+        {0x06,3,5,{0x200,0x7ff,0x302,0x5ff,0x3ff}},
+        {0x17,2,6,{0x183,0x285,0x1f5,0x2f7,0x401,0x503}},
+        {0x16,2,8,{0x101,0x203,0x101,0x203,0x101,0x203,0x300,0x500}}
+    };
+    for (const auto& form : forms) for (bool alt : {false,true}) {
+        const auto prefix=form.prefix;
         cpu.registers.select(3);
         cpu.alternate=alt;
         cpu.sp=0xc700;
@@ -255,14 +267,8 @@ int main() {
             cpu.setPair(Cpu::HL,prefix==0x0a ? 0x203 : 0xc203);
             cpu.registers[alt ? 5 : 1]=0x82;
             cpu.registers[alt ? 7 : 3]=0xf4;
-            constexpr unsigned indexed[]={0x101,0x82,0x203,0xf4};
-            constexpr unsigned displaced[]={0x200,0x7ff,0x302,0x5ff,0x3ff};
-            constexpr unsigned combined[]={0x183,0x285,0x1f5,0x2f7,0x401,0x503};
             const unsigned selector=(mode>>4)&7;
-            const unsigned count=prefix==0x0a ? 4 : prefix==0x06 ? 5 : 6;
-            const unsigned offset=selector>=count ? 0 :
-                prefix==0x0a ? indexed[selector] :
-                prefix==0x06 ? displaced[selector] : combined[selector];
+            const unsigned offset=form.offsets[selector];
             bus.work.fill(0);
             bus.work[offset]=0x0f;
             auto expectedRam=bus.work;
@@ -271,7 +277,7 @@ int main() {
             auto expectedFlags=cpu.flags;
             const bool dstMem=mode>=128;
             const unsigned op=mode&15;
-            const bool legal=selector<count && (op==0 || (op==4 && !dstMem) || op>=8);
+            const bool legal=selector<form.count && (op==0 || (op==4 && !dstMem) || op>=8);
             if (legal) {
                 auto& a=expectedRegisters[alt ? 5 : 1];
                 auto& mem=expectedRam[offset];
@@ -280,11 +286,16 @@ int main() {
                 if (op==0) dst=src;
                 else if (op==4) std::swap(a,mem);
                 else dst=expectedFlags.apply(Byte(op-8),dst,src);
+                if (prefix==0x16 && selector<4) {
+                    const unsigned ptr=(selector & 1) ? 14 : 12;
+                    const Word next=Word(0xc000+offset+(selector<2 ? 1 : -1));
+                    expectedRegisters[ptr]=Byte(next);
+                    expectedRegisters[ptr+1]=Byte(next>>8);
+                }
             }
             const auto outcome=run({prefix,Byte(mode),Byte(prefix==0x06 ? 0xff : 0),0xc0});
-            const Word length=prefix==0x0a ? 4 : prefix==0x06 ? 3 : 2;
             CHECK(outcome==(legal ? Status::ran : Status::unsupported));
-            CHECK(cpu.pc==0x100+(legal ? length : 0) && cpu.sp==0xc700);
+            CHECK(cpu.pc==0x100+(legal ? form.length : 0) && cpu.sp==0xc700);
             CHECK(cpu.registers==expectedRegisters && bus.work==expectedRam);
             CHECK(cpu.flags.zero==expectedFlags.zero && cpu.flags.carry==expectedFlags.carry);
             CHECK(cpu.flags.sign==expectedFlags.sign && cpu.flags.overflow==expectedFlags.overflow);
@@ -294,6 +305,7 @@ int main() {
 
     // Read through SP with wraparound and without popping. A truncated
     // displacement cannot consume an injected sample or change registers.
+    cpu.flags={false,true,true,false,true};
     cpu.sp=0xff81;
     bus.internal[1]=0x27;
     CHECK(run({0x06,0x10,0x80})==Status::ran && cpu.accumulator()==0x27);
@@ -310,7 +322,7 @@ int main() {
     cpu.setPair(Cpu::DE,0xf7d9);
     CHECK(run({0x17,0x80})==Status::unmapped && cpu.pc==0x100);
     CHECK(cpu.unmappedData==0xf800 && cpu.attemptedWrite==0x27 && unchanged());
-    for (Byte prefix : {0x06,0x17}) {
+    for (Byte prefix : {0x06,0x16,0x17}) {
         cpu.pc=0xdfff;
         CHECK(bus.write(cpu.pc,prefix));
         CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff && !cpu.unmappedData);
