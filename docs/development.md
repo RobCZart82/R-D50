@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Mix independent PCM voices into stereo blocks
+
+Added an experimental fixed-size voice bank with per-start stereo gains. Mono and stereo renderers share event dispatch. The mixer validates all commands before touching either channel or any voice and sums into caller-owned planes without heap allocation. Slot count and levels are explicit test inputs. No CPU or hardware interpretation changed.
+
+Synthetic tests cover overlapping voices, unclipped addition, independent release and rate changes, same-frame replacement, split blocks, scratch boundaries, reset and failed preflight. Eleven C++ suites, nineteen Python tests and thirty-two CLI cases passed on Linux. Four PCM suites passed ASan and UBSan with leak detection disabled. Next schedule these events at host sample rates without assuming a CPU clock. Real firmware and REAPER remain untested here.
+
 ## 2026-12-27 — Compare high external access order across four reset traces
 
 Added --compare-io to tools/compare_polls.py. Validate the timeline footer, ordering, final fault and AE92 records. Remove only the extra poll and its two-instruction delay after confirming the AE38 to AE3F sequence. Compare the remaining metadata, including accesses before AE38. Report the first difference and the range of instruction gaps between accepted AE92 stores. Payload differences and physical timing remain outside this check.

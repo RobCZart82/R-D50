@@ -21,6 +21,8 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 
 [The event renderer](source/core/experimental_events.hpp) accepts starts, rate changes, releases and stops in frame order. Offsets run from zero through the last frame of the block. An event on the boundary belongs at frame zero of the next block. Commands for the same frame run in the supplied order. Invalid lists leave both the voice and the output buffer unchanged.
 
+[The stereo mixer](source/core/experimental_mixer.hpp) assigns events to a caller-selected number of slots. Each start sets linear left and right gains in the range 0 to 1. Retriggering a slot replaces that voice. Render into two non-overlapping float buffers and reserve headroom for the unclipped sum. A reset silences all slots. The mixer uses a fixed scratch buffer regardless of block length.
+
 The [integration test](tests/event_tests.cpp) connects synthetic CPU writes to these events using a test-only mapping and explicit frame offsets. It checks the data path without assigning real sound functions to F800 or F801. The regular CPU probe never starts a voice.
 
 ## Build and test
