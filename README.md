@@ -1,6 +1,6 @@
 # R-D50
 
-An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312G-022. This early CPU diagnostic has no playable plug-in, LCD or audio yet.
+An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312G-022. The CPU diagnostic has no playable plug-in, LCD or firmware-controlled audio yet.
 
 ## Repository map
 
@@ -15,7 +15,9 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 
 ## Experimental PCM decoding
 
-[The sample decoder](source/core/experimental_pcm.hpp) reads the separate PCM array in word units. Construct it before audio processing to prepare its table. It returns individual normalized floats or decodes a bounded range into caller-owned storage. The [format assumptions](docs/sources.md#d-50-implementation-review-pinned-revisions) are isolated from CPU execution. The decoder has no firmware voice control, interpolation or playback yet. The PCM tests generate all inputs locally.
+[The sample decoder](source/core/experimental_pcm.hpp) reads the separate PCM array in word units. Construct it before audio processing to prepare its table. It returns individual normalized floats or decodes a bounded range into caller-owned storage. The [format assumptions](docs/sources.md#d-50-implementation-review-pinned-revisions) are isolated from CPU execution. The PCM tests generate all inputs locally.
+
+[The experimental mono voice](source/core/experimental_voice.hpp) plays an explicit range of PCM words. The start is inclusive and the end is exclusive. An optional loop point must be inside that range. Release finishes the current pass, while stop silences the next frame. Rate is measured in source words per output frame. Linear interpolation and a Q32.32 position are implementation choices. No pitch table, firmware register layout or hardware sample rate is assumed.
 
 ## Build and test
 
