@@ -96,6 +96,26 @@ struct Cpu {
         return false;
     }
 
+    // MOV, XCH and byte ALU. A plain store never reads the destination.
+    bool indexedByte(Bus& b, Word address, Byte operation, bool memoryDst) {
+        auto& a=accumulator();
+        if (operation==0 && memoryDst) return store(b,address,a);
+        const auto value=load(b,address);
+        if (!value) return false;
+        if (operation==0 || operation==4) {
+            if (operation==4 && !store(b,address,a)) return false;
+            a=*value;
+        } else if (memoryDst) {
+            auto next=flags;
+            const Byte result=next.apply(operation & 7,*value,a);
+            if (operation!=15 && !store(b,address,result)) return false; // CMP
+            flags=next;
+        } else {
+            a=flags.apply(operation & 7,a,*value);
+        }
+        return true;
+    }
+
     // NEC 78312A manual 10.6.15. One instruction per step, in bus order.
     // On a missing mapping, retain completed transfers and retry at DE.
     Status transfer(Bus& b, Byte mode) {
@@ -265,15 +285,23 @@ struct Cpu {
             pc+=2;
             return Status::ran;
         }
-        if (*op==0x0a) { // MOV base16[A/B],A
-            auto mode=b.read(pc+1);
+        if (*op==0x0a) {
+            const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
-            if (*mode!=0x90 && *mode!=0xb0) return Status::unsupported;
-            auto lo=b.read(pc+2), hi=b.read(pc+3);
+            // The 78312 lacks the later MOVW/XCHW indexed forms.
+            const Byte operation=*mode & 15;
+            const bool memoryDst=*mode & 0x80;
+            if ((*mode & 0x40) || (operation<8 && operation!=0 &&
+                                   (operation!=4 || memoryDst)))
+                return Status::unsupported;
+            const auto lo=b.read(Word(pc+2)), hi=b.read(Word(pc+3));
             if (!lo || !hi) return Status::unmapped;
-            const Byte index=*mode==0x90 ? accumulator() : counterB();
-            if (!store(b,Word((*lo | (*hi<<8))+index),accumulator()))
-                return Status::unmapped;
+            // Capture the index before A or a register-backed byte changes.
+            const Word index=(*mode & 0x10)
+                ? ((*mode & 0x20) ? counterB() : accumulator())
+                : pair((*mode & 0x20) ? HL : DE);
+            const Word address=Word((*lo | (*hi<<8))+index);
+            if (!indexedByte(b,address,operation,memoryDst)) return Status::unmapped;
             pc+=4;
             return Status::ran;
         }
