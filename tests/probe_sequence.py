@@ -267,6 +267,17 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(injected_samples(log), ['00', value])
             self.assertIn(f'data={address} read stop=unmapped', log)
 
+    def test_register_ram_is_opt_in(self):
+        # Write bank 7's A via short addressing from bank 0, select bank 7,
+        # then attempt an unmapped write so the probe reports the accumulator.
+        tail = [0x3a, 0x81, 0x73, 5, 0xaf, 9, 0xf1, 1, 0xf8]
+        for extra, value in [([], '00'), (['--register-ram'], '73')]:
+            status, log = probe(FORWARD + extra, [], tail)
+            self.assertEqual(status, 1)
+            self.assertIn(f'data=f801 write={value} stop=unmapped', log)
+            self.assertEqual('Experimental register RAM' in log, bool(extra))
+        self.assertEqual(probe(FORWARD + ['--register-ram'] * 2, [], tail)[0], 2)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])

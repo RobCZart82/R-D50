@@ -7,6 +7,7 @@
 
 int main(int argc, char** argv) {
     d50::Bus b;
+    auto ram=d50::Cpu::RamLayout::flat;
     bool forward=false, retryPending=false;
     std::optional<unsigned> retries, polls;
     std::optional<d50::Byte> secondSample, afterSample;
@@ -54,6 +55,10 @@ int main(int argc, char** argv) {
                 std::cout << "Experimental F8 sequence address=" << std::setw(4)
                           << address << " ignored value=" << std::setw(2) << unsigned(value) << '\n';
             };
+        } else if (arg=="--register-ram") {
+            if (ram!=d50::Cpu::RamLayout::flat) return 2;
+            ram=d50::Cpu::RamLayout::registerBanks;
+            std::cout << "Experimental register RAM at FE80-FEFF\n";
         } else if (arg=="--mirror") {
             std::copy_n(b.firmware.begin(), b.internal.size(), b.internal.begin());
         } else if (arg=="--bank" && ++i<argc) {
@@ -75,7 +80,7 @@ int main(int argc, char** argv) {
         b.f9bfSample=remainingPolls ? d50::Byte{2} : *afterSample;
         phase=Phase::followUpRead;
     };
-    d50::Cpu cpu(b);
+    d50::Cpu cpu(b,ram);
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
         const auto start = cpu.pc, stack = cpu.sp;

@@ -37,6 +37,8 @@ The loader identifies IC25, IC22 version 2.22 and IC30 by size and SHA-1, indepe
 
 Optional local artwork names under `artwork/d50/` are maker.svg, model.svg, name.svg, rear_maker.svg and rear_model.svg. Missing or malformed overrides fall back individually to the [five default SVGs](assets/defaults/d50/). See the [panel and artwork plan](docs/panel.md).
 
+Append `--register-ram` to a reset trace to test whether the CPU register banks share internal data RAM at 0xFE80–0xFEFF. RB7 starts at 0xFE80 and RB0 at 0xFEF0. Short and absolute data accesses see the same register bytes even when another bank is selected. This experiment is independent of `--bank`, which selects the external memory window. The default keeps register storage separate. A block transfer that would overwrite its own active C, DE or source HL stops as unsupported before that byte. Earlier transfers remain committed.
+
 For a speculative startup trace, append `--bank 4 --trace-e7` to either command. This logs and discards writes to 0xE702 and 0xE703 without simulating device effects. Omit the trace flag to stop at the first such write.
 
 Use `--bank 4 --trace-f8-init` to include the E7 trace and discard up to 32 ordered passes of zero writes to 0xF800 through 0xF804. The limit bounds diagnostic output and has no hardware significance. Other F8 accesses still fault. This experiment does not emulate the peripheral.
