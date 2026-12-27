@@ -10,13 +10,14 @@ struct F8Options {
     unsigned ae92Remaining=0;
 
     bool valid(const Bus& b) const {
+        if (b.nextF8Store || b.expectedForward) return false;
         if (retries.value_or(0)>8 || polls.value_or(0)>8 || ae92Remaining>127) return false;
         if (ae92Remaining && (!forwardAfter || b.bank!=4)) return false;
         if ((forwardAfter || polls) && !afterSample) return false;
         if (afterSample && !retries) return false;
-        if (retries && (secondSample || !b.tracePostForward)) return false;
-        if (secondSample && !b.tracePostForward) return false;
-        if (b.tracePostForward && !forward) return false;
+        if (retries && (secondSample || !b.sequenceEnabled())) return false;
+        if (secondSample && !b.sequenceEnabled()) return false;
+        if (b.sequenceEnabled() && !forward) return false;
         if (forward && !b.f9bfSample) return false;
         return true;
     }
@@ -28,6 +29,7 @@ struct F8Step {
     Transfer transfer=Transfer::none;
     std::optional<Byte> sample{}, forwarded{};
     bool sequenceComplete=false;
+    std::optional<Memory<5>> sequence{};
 };
 
 class F8Session : private F8Options {
@@ -80,7 +82,7 @@ public:
                 reachedAE3F=true;
             report.transfer=followUpStore ? F8Step::Transfer::followUp : F8Step::Transfer::initial;
             report.forwarded=expected;
-            if (!followUpStore && b.tracePostForward && result==Status::ran) b.nextF8Store=0xf800;
+            if (!followUpStore && b.sequenceEnabled() && result==Status::ran) b.nextF8Store=0xf800;
         }
         b.expectedForward.reset();
         const bool consumed=sample && !b.f9bfSample;
@@ -132,6 +134,7 @@ public:
         // MOVM or MOVBK can finish several stores in a single step.
         report.sequenceComplete=nextStore && !b.nextF8Store && result==Status::ran;
         if (report.sequenceComplete) {
+            if (b.captureF8) report.sequence=b.f8Bytes;
             if (retries) {
                 retryPending=*retries>0;
                 b.f9bfSample=retryPending ? 1 : 0;
