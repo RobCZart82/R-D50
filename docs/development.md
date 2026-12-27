@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Signed and unsigned comparison branches
+
+Added 07 F8–FD (BLT, BGE, BLE, BGT, BNH and BH). Audited the encoding and conditions against the [MAME decoder and Renesas Appendix A](sources.md). All 393,216 synthetic CMP/branch combinations matched integer comparisons. Offset limits, missing bytes and adjacent unsupported forms were also exercised. Five C++ test programs, eight Python unit tests, two CLI cases and the ALU suite under UBSan passed. No firmware boot or audio measurement was possible here. Next audit shared parity/overflow flag behavior after logical operations before relying on branches outside arithmetic.
+
 ## 2026-12-27 — Memory-indirect BR and CALL
 
 Implemented 05 68–6F and 05 78–7F. The [Renesas instruction tables](sources.md) specify the byte order. The model resolves both bytes before pushing a return address. Bus timing and a pointer overlapping the return slot remain unverified. Tests cover all eight pairs, both byte faults, retries across a bank boundary, internal RAM and stack rejection. Five C++ test programs, eight Python unit tests and two CLI cases passed with synthetic inputs. Next add comparison branches to support code selecting these targets.

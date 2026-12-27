@@ -246,6 +246,15 @@ struct Cpu {
             pc+=3;
             return Status::ran;
         }
+        if (*op==0x07) {
+            const auto mode=b.read(Word(pc+1));
+            if (!mode) return Status::unmapped;
+            if (*mode<0xf8 || *mode>0xfd) return Status::unsupported;
+            const auto disp=b.read(Word(pc+2));
+            if (!disp) return Status::unmapped;
+            relativeBranch(3,*disp,flags.comparisonBranch(*mode));
+            return Status::ran;
+        }
         if ((*op & 0xf8)==0x70) { // BT saddr.bit,disp8
             auto addr=b.read(Word(pc+1));
             auto disp=b.read(Word(pc+2));
