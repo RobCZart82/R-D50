@@ -210,4 +210,34 @@ int main() {
         CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff);
         CHECK(cpu.registers==before && unchanged());
     }
+
+    // BF/BT test one bit of X or A without changing either register or flags.
+    for (unsigned reg=0; reg<2; ++reg) {
+        for (unsigned bit=0; bit<8; ++bit) {
+            for (unsigned value=0; value<256; ++value) {
+                cpu.registers[reg]=Byte(value);
+                cpu.registers[1-reg]=Byte(~value);
+                const auto before=cpu.registers;
+                for (Byte base : {0xa0,0xb0}) {
+                    const bool taken=bool(value & (1u<<bit))==(base==0xb0);
+                    const Byte mode=Byte(base+reg*8+bit);
+                    for (Byte disp : {0x7f,0x80}) {
+                        CHECK(run({3,mode,disp})==Status::ran);
+                        CHECK(cpu.pc==(!taken ? 0x103 : disp==0x7f ? 0x182 : 0x83));
+                        CHECK(cpu.registers==before && unchanged());
+                    }
+                }
+            }
+        }
+    }
+    const auto prior=cpu.registers;
+    for (Byte mode : {0x9f,0xc0,0xd0,0xe0,0xff}) {
+        CHECK(run({3,mode,1})==Status::unsupported && cpu.pc==0x100);
+    }
+    for (Word start : {0xdffe,0xdfff}) {
+        cpu.pc=start;
+        CHECK(bus.write(0xdfff,0xb8) && bus.write(start,3));
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==start);
+    }
+    CHECK(cpu.registers==prior && unchanged());
 }

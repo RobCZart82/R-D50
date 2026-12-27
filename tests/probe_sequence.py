@@ -62,6 +62,16 @@ class SequenceTests(unittest.TestCase):
                      FORWARD + TRACE + ['--second-f9bf', '0']]:
             self.assertEqual(probe(args, [])[0], 2)
 
+    def test_second_sample_controls_bit_branch(self):
+        # A synthetic BT A.3 skips one unmapped read when the bit is set.
+        tail = [9, 0xf0, 0xbf, 0xf9, 3, 0xbb, 4,
+                9, 0xf0, 1, 0xf8, 9, 0xf0, 2, 0xf8]
+        for sample, target in [('f7', 'f801'), ('08', 'f802')]:
+            args = FORWARD + TRACE + ['--second-f9bf', sample]
+            status, log = probe(args, [(i, 0) for i in range(5)], tail)
+            self.assertEqual(status, 1)
+            self.assertIn(f'data={target} read stop=unmapped', log)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])
