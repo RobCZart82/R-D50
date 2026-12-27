@@ -78,6 +78,8 @@ python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --for
 
 After successful forwarding, the last flag logs and discards one ordered set of writes to 0xF800 through 0xF804. Unlike the earlier zero initialization, these bytes can have any value. Unexpected F8 addresses, reads and a second pass still stop the probe. The supplied 5A is a test value. No device is identified by this experiment.
 
+[The experimental F8 session](source/core/experimental_f8.hpp) tracks one CPU and bus through a reset trace. A sequence completes when a successful instruction accepts the last ordered byte. This includes MOVM and MOVBK writing several bytes in one step. A store past F804 faults and does not arm a response even if earlier bytes were accepted. Default CPU execution has no session or inferred peripheral state.
+
 Append `--second-f9bf 5a` to the sequence command to supply one more test byte at 0xF9BF. The probe arms this read only after the ordered five writes have completed. A premature read, a third read or another forwarded store still stops the probe. No value is assumed for the physical device.
 
 Alternatively, use `--f8-retries 1` instead of `--second-f9bf`. The probe supplies 01 after each complete five-write pass for the requested number of retries (0–8), then 00. Only consuming 01 enables another pass. Add `--after-f9bf 02` to supply one further byte after the firmware consumes 00. Further reads and writes remain unmapped. These values and limits are experimental.

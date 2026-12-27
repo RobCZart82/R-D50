@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Recognize complete F8 block writes in a reusable session
+
+Extracted the optional F9BF and F800 exchange from the CLI into F8Session. One step reports the input, transfer kind and sequence completion. The previous probe checked whether the instruction started its stores at F804, missing MOVM and MOVBK blocks starting earlier. The session now detects the transition from an armed address to a completed sequence on a successful instruction. The CLI keeps its layout comparison and logging. Default bus permissions are unchanged.
+
+Both new regressions failed on the old probe. Tests now cover scalar prefixes of zero to four bytes, both block forms, bounded retry after reading status, premature writes, short blocks and a fault at F805. Thirteen C++ suites, nineteen Python tests and thirty-five CLI cases passed on Linux. All CLI tests also passed ASan and UBSan with leak detection disabled. No firmware or REAPER run was available. Next make the completed bytes usable by an explicitly supplied test decoder.
+
 ## 2026-12-27 — Execute unsigned byte and word multiply and divide
 
 Added MULU, DIVUW, MULUW and DIVUX. Explicit register numbers stay fixed when RSS moves AX. Capture operands before writing results and preserve flags. Division by zero and overlapping output registers stop as unsupported with no register or PC change. A synthetic CALLT routine scales four injected F9BF values and returns to a rejected F800 store. The test assigns no hardware meaning to this arithmetic.
