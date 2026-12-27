@@ -11,6 +11,7 @@ from tools.compare_polls import compare
 
 PROBE = sys.argv.pop(1)
 FORWARD = ['--f9bf', '00', '--forward-f9bf']
+UNSUPPORTED = [0x05, 0xff]  # Reserved prefix form on the 78312.
 TRACE = ['--trace-f8-sequence']
 
 
@@ -71,7 +72,7 @@ class SequenceTests(unittest.TestCase):
     def test_io_timeline_limit_is_explicit(self):
         args = ['--trace-e7', '--io-timeline']
         for n in (0, 1024, 1025):
-            result = self.timeline([9, 0xf1, 2, 0xe7]*n + [0xff], args)
+            result = self.timeline([9, 0xf1, 2, 0xe7]*n + UNSUPPORTED, args)
             self.assertEqual(result.returncode, 0)
             lines = result.stderr.decode().splitlines()
             self.assertEqual(len(lines), min(1024, n)+1)
@@ -334,7 +335,7 @@ class SequenceTests(unittest.TestCase):
     def test_compare_io_does_not_confirm_early_stops(self):
         image = self.poll_image([])
         for base in (0, 8192):
-            image[base+256] = 0xff
+            image[base+256:base+258] = bytes(UNSUPPORTED)
         with redirect_stdout(StringIO()):
             self.assertFalse(compare(image, PROBE, compare_io=True))
 
@@ -494,7 +495,7 @@ class SequenceTests(unittest.TestCase):
     def test_register_comparison_stop_and_limit(self):
         opts = FORWARD + ['--compare-register-ram', '--trace-e7']
         # One E7 event, then an unsupported instruction in both executions.
-        status, log = probe(opts, [], [9, 0xf1, 2, 0xe7, 0xff])
+        status, log = probe(opts, [], [9, 0xf1, 2, 0xe7] + UNSUPPORTED)
         self.assertEqual(status, 0)
         self.assertEqual(log.count('ignored write address=e702'), 1)
         self.assertIn('Register RAM matched through stop', log)

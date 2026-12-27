@@ -211,6 +211,15 @@ struct Cpu {
         return Status::ran;
     }
 
+    // Resolve both bytes before touching the return stack.
+    std::optional<Word> readTarget(Bus& b, Word address) {
+        const auto low=load(b,address);
+        if (!low) return {};
+        const auto high=load(b,Word(address+1));
+        if (!high) return {};
+        return Word(*low | (*high << 8));
+    }
+
     Status call(Bus& b, Word target, Word returnPc) {
         // The modeled stack is confined to external work RAM.
         if (sp < 0xc002 || sp > 0xe000) return Status::stackFault;
@@ -479,17 +488,19 @@ struct Cpu {
             if ((*mode & 0xc8) != 0x48) return Status::unsupported;
             Word target=pair(pairIndex(*mode));
             if (*mode & 0x20) { // BR [rp] and CALL [rp]
-                // Resolve both bytes before touching the return stack.
-                const Word highAddress=Word(target+1);
-                const auto low=load(b,target);
-                if (!low) return Status::unmapped;
-                const auto high=load(b,highAddress);
-                if (!high) return Status::unmapped;
-                target=Word(*low | (*high << 8));
+                const auto resolved=readTarget(b,target);
+                if (!resolved) return Status::unmapped;
+                target=*resolved;
             }
             if (*mode & 0x10) return call(b,target,Word(pc+2));
             pc=target;
             return Status::ran;
+        }
+        if (*op>=0xe0) { // CALLT [addr5], CCW.TPF selects the table.
+            const Word table=(sfr[0x4e] & 2) ? 0x8040 : 0x0040;
+            const auto target=readTarget(b,Word(table+2*(*op & 31)));
+            if (!target) return Status::unmapped;
+            return call(b,*target,Word(pc+1));
         }
         if ((*op & 0xf8)==0x90) { // CALLF, fixed page 0800–0FFF
             auto low=b.read(Word(pc+1));

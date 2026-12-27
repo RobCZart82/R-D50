@@ -130,4 +130,49 @@ int main() {
     c.pc=0x200;
     b.internal[0x201]=0x40; // unrelated prefix form
     CHECK(c.step(b)==Status::unsupported && c.pc==0x200);
+
+    // CALLT indexes 32 little-endian vectors. Alternate the table via
+    // MOV CCW,#byte, leaving EOS set in both cases. RET crosses a page.
+    c.flags.carry=true;
+    c.flags.auxiliaryCarry.reset();
+    c.registers.select(5);
+    c.alternate=true;
+    b.bank=6;
+    for (unsigned i=0; i<32; ++i) {
+        const unsigned slot=0x40+2*i;
+        const Word local=0x3100+i, external=0x5230+i;
+        b.internal[slot]=Byte(local);
+        b.internal[slot+1]=Byte(local>>8);
+        b.firmware[0xc000+slot]=Byte(external);
+        b.firmware[0xc001+slot]=Byte(external>>8);
+        b.firmware[local]=b.firmware[external]=0x56;
+        for (Byte ccw : {1,3}) {
+            c.pc=0x1fc;
+            c.sp=0xc002;
+            b.internal[0x1fc]=0x2b;
+            b.internal[0x1fd]=0x4e;
+            b.internal[0x1fe]=ccw;
+            b.internal[0x1ff]=Byte(0xe0+i);
+            CHECK(c.step(b)==Status::ran && c.pc==0x1ff);
+            CHECK(c.step(b)==Status::ran && c.pc==(ccw==1 ? local : external));
+            CHECK(c.sp==0xc000 && b.read(0xc000)==0 && b.read(0xc001)==2);
+            CHECK(c.flags.carry && !c.flags.auxiliaryCarry && c.alternate);
+            CHECK(c.registers.bank()==5 && b.bank==6);
+            CHECK(c.step(b)==Status::ran && c.pc==0x200 && c.sp==0xc002);
+        }
+    }
+
+    // No implicit external bank, no fallback to internal vectors.
+    b.bank.reset();
+    c.pc=0x1ff;
+    const auto saved=b.work;
+    CHECK(c.step(b)==Status::unmapped && c.unmappedData==0x807e);
+    CHECK(c.pc==0x1ff && c.sp==0xc002 && b.work==saved && !c.attemptedWrite);
+    b.bank=6;
+    c.sp=0xc001;
+    CHECK(c.step(b)==Status::stackFault && !c.unmappedData);
+    CHECK(c.pc==0x1ff && c.sp==0xc001 && b.work==saved);
+    c.sp=0xe000;
+    CHECK(c.step(b)==Status::ran && c.pc==0x524f && c.sp==0xdffe);
+    CHECK(c.step(b)==Status::ran && c.pc==0x200 && c.sp==0xe000);
 }
