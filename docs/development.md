@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Memory-indirect BR and CALL
+
+Implemented 05 68–6F and 05 78–7F. The [Renesas instruction tables](sources.md) specify the byte order. The model resolves both bytes before pushing a return address. Bus timing and a pointer overlapping the return slot remain unverified. Tests cover all eight pairs, both byte faults, retries across a bank boundary, internal RAM and stack rejection. Five C++ test programs, eight Python unit tests and two CLI cases passed with synthetic inputs. Next add comparison branches to support code selecting these targets.
+
 ## 2026-12-27 — Register-pair calls and branches
 
 Implemented 05 48–4F (BR rp) and 05 58–5F (CALL rp) using the [78K/III decoder](sources.md). MOVW and these transfers share the register-pair selector. Tests cover eight pairs, return addresses, banked code, fault handling and unchanged flags. Five C++ programs, eight Python unit tests, two CLI cases and the call suite under UBSan passed. No 2.22 ROM or hardware was available. Memory-indirect [rp] forms remain unsupported. Next verify their operand reads and byte order before adding execution.

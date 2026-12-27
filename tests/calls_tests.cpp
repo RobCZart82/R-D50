@@ -49,7 +49,7 @@ int main() {
     CHECK(b.write(c.pc,0x97));
     CHECK(c.step(b)==Status::unmapped && c.pc==0xdfff && c.sp==0xd000);
 
-    // Exercise every pair and reject [rp] until memory-indirect transfers exist.
+    // All pairs, both direct and memory-indirect, with distinct targets.
     constexpr unsigned offsets[]={0,8,2,10,4,12,6,14};
     for (unsigned mode=0x48; mode<=0x7f; ++mode) {
         if ((mode & 8)==0) continue;
@@ -61,19 +61,17 @@ int main() {
         for (unsigned i=0; i<16; i+=2) c.setPair(i,Word(0x3010+i));
         const auto registers=c.registers;
         const auto before=b.work;
-        const bool branch=mode>=0x48 && mode<=0x4f;
-        const bool invoke=mode>=0x58 && mode<=0x5f;
-        if (branch || invoke) {
-            const Word target=Word(0x3010+offsets[mode%8]);
-            b.firmware[target]=0x56;
-            CHECK(c.step(b)==Status::ran && c.pc==target);
-            if (invoke) {
-                CHECK(c.sp==0xc100 && b.read(0xc100)==0x69 && b.read(0xc101)==0x45);
-                CHECK(c.step(b)==Status::ran && c.pc==0x4569);
-            } else CHECK(b.work==before);
-        } else {
-            CHECK(c.step(b)==Status::unsupported && c.pc==0x4567 && b.work==before);
-        }
+        const bool invoke=(mode & 0x10)!=0;
+        const Word pointer=Word(0x3010+offsets[mode%8]);
+        b.firmware[pointer]=0x56;
+        b.firmware[pointer+1]=0x67;
+        const Word target=mode>=0x68 ? 0x6756 : pointer;
+        b.firmware[0x6756]=0x56;
+        CHECK(c.step(b)==Status::ran && c.pc==target);
+        if (invoke) {
+            CHECK(c.sp==0xc100 && b.read(0xc100)==0x69 && b.read(0xc101)==0x45);
+            CHECK(c.step(b)==Status::ran && c.pc==0x4569);
+        } else CHECK(b.work==before);
         CHECK(c.sp==0xc102 && c.registers==registers);
         CHECK(c.flags.zero && !c.flags.carry && c.flags.sign && !c.flags.overflow);
     }
@@ -99,4 +97,37 @@ int main() {
     c.pc=0xdfff;
     CHECK(b.write(c.pc,0x05));
     CHECK(c.step(b)==Status::unmapped && c.pc==0xdfff);
+
+    // Missing pointer bytes must report the precise address before stack writes.
+    for (Byte mode : {0x6f,0x7f}) {
+        b.internal[0x200]=5;
+        b.internal[0x201]=mode;
+        c.pc=0x200;
+        c.sp=0xd000;
+        b.bank.reset();
+        const auto before=b.work;
+        for (Word ptr : {0x8000,0x7fff,0xdfff}) {
+            c.setPair(Cpu::HL,ptr);
+            CHECK(c.step(b)==Status::unmapped && c.pc==0x200);
+            CHECK(c.unmappedData==(ptr==0xdfff ? 0xe000 : 0x8000));
+            CHECK(c.sp==0xd000 && b.work==before && !c.attemptedWrite);
+        }
+        // The high byte lies in banked IC22. Retry after resolving the mapping.
+        b.bank=6;
+        b.firmware[0x7fff]=0;
+        b.firmware[0xc000]=0x42;
+        c.setPair(Cpu::HL,0x7fff);
+        CHECK(c.step(b)==Status::ran && c.pc==0x4200 && !c.unmappedData);
+    }
+    c.pc=0x200;
+    c.setPair(Cpu::HL,0xfe22);
+    c.shortRam[0x22]=0x34;
+    c.shortRam[0x23]=0x12;
+    c.sp=0xc001;
+    CHECK(c.step(b)==Status::stackFault && c.pc==0x200 && c.sp==0xc001);
+    c.sp=0xe000;
+    CHECK(c.step(b)==Status::ran && c.pc==0x1234 && c.sp==0xdffe);
+    c.pc=0x200;
+    b.internal[0x201]=0x40; // unrelated prefix form
+    CHECK(c.step(b)==Status::unsupported && c.pc==0x200);
 }
