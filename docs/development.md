@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Execute CALLT through the CCW-selected table
+
+Implemented the 32 one-byte CALLT forms. The reset table starts at 0040. CCW.TPF selects 8040 through the current external mapping. Reused the indirect target reader and existing work RAM stack guard. An unavailable external vector stops the instruction before changing SP. Replaced synthetic FF stop markers with the reserved 05 FF form. No D-50 bank wiring is inferred.
+
+The new test failed on the previous core. It now covers all entries in both tables, page-crossing returns, missing bank, retry and stack faults. Twelve C++ suites, nineteen Python tests and thirty-two CLI cases passed on Linux. Call and core tests passed ASan and UBSan with leak checks disabled. The Mac and firmware were unavailable. Next cover unsigned register arithmetic in the 05 group.
+
 ## 2026-12-27 — Schedule stereo PCM events from absolute ticks
 
 Added a fixed-capacity queue for absolute timestamps. The caller supplies both clock and sample rates. Integer conversion selects the first eligible frame without accumulating block rounding. Start and rate commands use source words per second. Reset clears playback and pending events. The test harness replays synthetic CPU writes at explicit timestamps and checks both channels against the mono reference. These times and addresses do not establish device behavior.

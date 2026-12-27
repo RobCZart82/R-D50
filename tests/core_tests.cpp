@@ -20,7 +20,7 @@ int main(){
     Cpu c(b);
     CHECK(c.pc==0x120 && c.step(b)==Status::ran && c.sfr[0x21]==9);
     CHECK(c.step(b)==Status::ran && c.pc==0x2010);
-    Byte sub[]={0x0b,0xfc,0,0xd0,0x28,0,0x30,0xff};
+    Byte sub[]={0x0b,0xfc,0,0xd0,0x28,0,0x30,0x05,0xff};
     std::copy_n(sub,sizeof sub,b.firmware.begin()+0x2010);
     b.firmware[0x3000]=0x56;
     CHECK(c.step(b)==Status::ran && c.sp==0xd000);
