@@ -1,7 +1,13 @@
 """End-to-end diagnostic tests with synthetic instructions and no ROM files."""
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
 import subprocess
 import sys
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.compare_polls import compare
 
 PROBE = sys.argv.pop(1)
 FORWARD = ['--f9bf', '00', '--forward-f9bf']
@@ -208,6 +214,35 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertEqual(log.count('F800 follow-up'), 1)
             self.assertIn(f'data=f801 {fault} stop=unmapped', log)
+
+    def test_compare_reset_modes_and_poll_counts(self):
+        # Both reset vectors initially point to the same synthetic setup.
+        image = bytearray(8192 + 65536 + 524288)
+        read = [9, 0xf0, 0xbf, 0xf9]
+        batch = [byte for i in range(5) for byte in (9, 0xf1, i, 0xf8)]
+        setup = read + [9, 0xf1, 0, 0xf8] + batch + read + [0x2c, 0x38, 0xae]
+        for base in (0, 8192):
+            image[base:base+2] = bytes([0, 1])
+            image[base+256:base+256+len(setup)] = bytes(setup)
+        start = 8192 + 0xae38
+        loop = read + [3, 0xb9, 0xf9, 9, 0xf1, 0, 0xf8]
+        tail = [0xb9, 0x73, 9, 0xf1, 2, 0xe7, 0x67, 1, 0xf8, 0x55]
+        image[start:start+len(loop+tail)] = bytes(loop + tail)
+        log = StringIO()
+        with redirect_stdout(log):
+            self.assertTrue(compare(image, PROBE))
+        self.assertEqual(log.getvalue().count('first_io=e702 write'), 4)
+        self.assertEqual(log.getvalue().count('data=f801 write stop=unmapped'), 4)
+        self.assertNotIn('write=73', log.getvalue())
+        self.assertNotIn('value=', log.getvalue())
+
+        # One reset now ends before the experiment. Two identical early
+        # stops in both modes must also fail the comparison.
+        for base in (8192, 0):
+            image[base+256:base+260] = bytes(read)
+            image[base+260:base+264] = bytes(read)
+            with redirect_stdout(StringIO()):
+                self.assertFalse(compare(image, PROBE))
 
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)

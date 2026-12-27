@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Compare the F9BF poll and follow-up paths locally
+
+Added tools/compare_polls.py for the pending four-way local 2.22 experiment. It checks the observed read and transfer sites, compares the first traced high-address access and stop details, and accounts for two instructions per additional poll. It suppresses raw traces and write values. Identical early failures cannot count as a confirmed transfer. The [README](../README.md) describes the command and exit codes.
+
+Five C++ programs, twelve Python unit tests and fifteen CLI cases passed. The memory and CLI suites also passed under UBSan. A synthetic image exercised the real probe in both reset modes with and without the extra poll, including a divergent reset and identical premature stops. No 2.22 archive or Apple Silicon host was available. Next run the comparison on the local archive before inferring any further device behavior.
+
 ## 2026-12-27 — Report the failing data access across addressing modes
 
 Moved data fault recording into the CPU load and store helpers. Indirect, indexed and block transfers now identify the failing address, direction and attempted write byte. Instruction fetch failures remain separate. A partial block retains completed bytes and reports the first failing transfer. The memory and CLI regressions failed before the fix, including an indirect access after a synthetic F800 follow-up. Five C++ programs, eight Python unit tests and fourteen CLI cases passed. The memory and CLI suites also passed under UBSan. No device responses changed. Next compare the zero-poll and one-poll stop points across both reset modes without exposing ROM contents.
