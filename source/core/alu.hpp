@@ -23,6 +23,19 @@ struct Flags {
         return operation==7 ? a : result; // CMP preserves destination
     }
 
+    bool comparisonBranch(Byte mode) const {
+        const bool less=sign!=overflow;
+        switch (mode) {
+        case 0xf8: return less;           // BLT
+        case 0xf9: return !less;          // BGE
+        case 0xfa: return less || zero;   // BLE
+        case 0xfb: return !less && !zero; // BGT
+        case 0xfc: return carry || zero;  // BNH
+        case 0xfd: return !carry && !zero; // BH
+        default: return false;
+        }
+    }
+
     bool branch(Byte op) const {
         switch(op) {
         case 0x80: return !zero;

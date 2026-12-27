@@ -119,4 +119,44 @@ int main() {
     c.shortRam[0x22]=1;
     for (int i=0; i<4; ++i) CHECK(c.step(b)==Status::ran);
     CHECK(c.pc==0x308 && c.registers[1]==0x80);
+
+    // Compare the actual CMP + branch path against integer comparisons.
+    b.internal[0x400]=0xaf; // CMP A,#byte
+    b.internal[0x402]=0x07;
+    b.internal[0x404]=0xfb; // taken returns to CMP
+    for (int lhs=0; lhs<256; ++lhs) for (int rhs=0; rhs<256; ++rhs) {
+        const int x=lhs<128 ? lhs : lhs-256;
+        const int y=rhs<128 ? rhs : rhs-256;
+        const bool take[]={x<y, x>=y, x<=y, x>y, lhs<=rhs, lhs>rhs};
+        b.internal[0x401]=Byte(rhs);
+        c.registers[1]=Byte(lhs);
+        for (unsigned mode=0; mode<6; ++mode) {
+            c.pc=0x400;
+            b.internal[0x403]=Byte(0xf8+mode);
+            CHECK(c.step(b)==Status::ran && c.pc==0x402);
+            const auto f=c.flags;
+            CHECK(c.step(b)==Status::ran && c.pc==(take[mode] ? 0x400 : 0x405));
+            CHECK(c.registers[1]==lhs && f.zero==c.flags.zero && f.carry==c.flags.carry);
+            CHECK(f.sign==c.flags.sign && f.overflow==c.flags.overflow);
+        }
+    }
+    // Maximum forward and backward offsets, including wrap below address zero.
+    c.flags={false,false,false,false};
+    b.internal[0x30]=0x07;
+    b.internal[0x31]=0xfd;
+    for (int offset : {-128,0,127}) {
+        c.pc=0x30;
+        b.internal[0x32]=Byte(offset);
+        CHECK(c.step(b)==Status::ran && c.pc==Word(0x33+offset));
+    }
+    c.pc=0xdfff;
+    CHECK(b.write(c.pc,0x07));
+    CHECK(c.step(b)==Status::unmapped && c.pc==0xdfff);
+    c.pc=0xdffe;
+    CHECK(b.write(c.pc,0x07) && b.write(0xdfff,0xf8));
+    CHECK(c.step(b)==Status::unmapped && c.pc==0xdffe);
+    for (Byte mode : {0xf7,0xfe,0xff}) {
+        CHECK(b.write(0xdfff,mode));
+        CHECK(c.step(b)==Status::unsupported && c.pc==0xdffe);
+    }
 }
