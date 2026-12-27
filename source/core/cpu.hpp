@@ -56,6 +56,16 @@ struct Cpu {
         return Status::ran;
     }
 
+    Status call(Bus& b, Word target, Word returnPc) {
+        // The modeled stack is confined to external work RAM.
+        if (sp < 0xc002 || sp > 0xe000) return Status::stackFault;
+        sp -= 2;
+        b.write(sp, Byte(returnPc));
+        b.write(sp+1, Byte(returnPc >> 8));
+        pc = target;
+        return Status::ran;
+    }
+
     void relativeBranch(unsigned length, Byte displacement, bool taken) {
         pc += length;
         if (taken) pc += displacement < 128 ? displacement : int(displacement)-256;
@@ -178,6 +188,12 @@ struct Cpu {
             ++pc;
             return Status::ran;
         }
+        if ((*op & 0xf8)==0x90) { // CALLF, fixed page 0800–0FFF
+            auto low=b.read(Word(pc+1));
+            if (!low) return Status::unmapped;
+            const Word target=0x0800 | ((*op & 7) << 8) | *low;
+            return call(b,target,Word(pc+2));
+        }
         if (*op == 0x56) { // RET
             if (sp < 0xc000 || sp > 0xdffe) return Status::stackFault;
             pc = *b.read(sp) | (*b.read(sp+1) << 8);
@@ -282,13 +298,7 @@ struct Cpu {
             if (*lo >= 0xfe) return Status::unsupported;
             sfr[*lo] = *hi;
             break;
-        case 0x28: // CALL, restricted to external work RAM
-            if (sp < 0xc002 || sp > 0xe000) return Status::stackFault;
-            sp -= 2;
-            b.write(sp, next & 255);
-            b.write(sp+1, next >> 8);
-            next = address;
-            break;
+        case 0x28: return call(b,address,next); // CALL !addr16
         case 0x2c: next = address; break; // BR
         case 0x0b: case 0x0c: {
             auto upper = b.read(next);
