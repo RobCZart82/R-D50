@@ -313,6 +313,49 @@ struct Cpu {
         return Status::ran;
     }
 
+    // 78312A section 10.6.5. No flag changes. Stop on zero divisors
+    // and overlapping result destinations until write priority is known.
+    Status multiplyDivide(Byte mode) {
+        const auto ax=axIndex();
+        const unsigned r=mode & 7;
+        const auto rp=pairIndex(mode);
+        switch (mode & 0xf8) {
+        case 0x08: { // MULU r
+            const Word product=Word(accumulator()*registers[r]);
+            setPair(ax,product);
+            break;
+        }
+        case 0x18: { // DIVUW r
+            const Byte divisor=registers[r];
+            if (!divisor || r==ax || r==ax+1) return Status::unsupported;
+            const Word dividend=pair(ax);
+            setPair(ax,Word(dividend/divisor));
+            registers[r]=Byte(dividend%divisor);
+            break;
+        }
+        case 0x28: { // MULUW rp
+            if (rp==ax) return Status::unsupported;
+            const auto product=std::uint32_t(pair(ax))*pair(rp);
+            setPair(ax,Word(product>>16));
+            setPair(rp,Word(product));
+            break;
+        }
+        case 0xe8: { // DIVUX rp
+            const Word divisor=pair(rp);
+            if (!divisor || rp==ax || rp==DE) return Status::unsupported;
+            const auto dividend=(std::uint32_t(pair(ax))<<16) | pair(DE);
+            const auto quotient=dividend/divisor;
+            setPair(ax,Word(quotient>>16));
+            setPair(DE,Word(quotient));
+            setPair(rp,Word(dividend%divisor));
+            break;
+        }
+        default: return Status::unsupported;
+        }
+        pc+=2;
+        return Status::ran;
+    }
+
     Status step(Bus& b) {
         unmappedData.reset();
         attemptedWrite.reset();
@@ -485,7 +528,7 @@ struct Cpu {
                 pc+=2;
                 return Status::ran;
             }
-            if ((*mode & 0xc8) != 0x48) return Status::unsupported;
+            if ((*mode & 0xc8) != 0x48) return multiplyDivide(*mode);
             Word target=pair(pairIndex(*mode));
             if (*mode & 0x20) { // BR [rp] and CALL [rp]
                 const auto resolved=readTarget(b,target);
