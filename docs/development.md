@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Decode experimental IC30 samples into normalized floats
+
+Added an isolated C++ decoder for single samples and bounded blocks in Bus::pcm. It prepares a 2048-entry fractional attenuation table before use. The [format notes](sources.md#d-50-implementation-review-pinned-revisions) document the raw bit 7 choice. The default probe and CPU memory map are unchanged.
+
+All 65536 synthetic words passed sign, ordering and numerical checks against the proposed model. Tests also cover the split-ROM boundary, CPU bank independence and invalid ranges without partial output. Eight C++ suites, sixteen Python tests and twenty-seven CLI cases passed on Linux. PCM passed ASan and UBSan with leak detection disabled because LeakSanitizer could not attach to the test process. No real samples, firmware or REAPER were available. Next test controlled playback with explicit synthetic start, end and loop points before inferring any firmware voice mapping.
+
 ## 2026-12-27 — Compare register RAM on all four reset paths
 
 Added --compare-register-ram to tools/compare_polls.py. It requests a lockstep comparison for each reset and poll combination, including optional AE92 experiments. Any transient difference fails the comparison even if the flat stops agree. The summary includes only validated step, PC and category metadata. Missing or conflicting reports are errors. Default output is unchanged.

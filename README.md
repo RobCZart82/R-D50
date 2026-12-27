@@ -13,6 +13,10 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 | [docs](docs) | [Development log](docs/development.md) and [engineering sources](docs/sources.md) |
 | [archive](archive) | Earlier source snapshots and milestone results |
 
+## Experimental PCM decoding
+
+[The sample decoder](source/core/experimental_pcm.hpp) reads the separate PCM array in word units. Construct it before audio processing to prepare its table. It returns individual normalized floats or decodes a bounded range into caller-owned storage. The [format assumptions](docs/sources.md#d-50-implementation-review-pinned-revisions) are isolated from CPU execution. The decoder has no firmware voice control, interpolation or playback yet. The PCM tests generate all inputs locally.
+
 ## Build and test
 
 Requires CMake 3.16+, C++17 and Python 3.9+. Run from the repository root with a single-configuration generator.
