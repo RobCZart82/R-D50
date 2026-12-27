@@ -106,6 +106,38 @@ struct Cpu {
         if (taken) pc += displacement < 128 ? displacement : int(displacement)-256;
     }
 
+    // The prefix selects the operand. Branches append a signed displacement.
+    Status bitOperation(const Bus& b, Byte mode, Byte& target, unsigned length) {
+        const Byte mask=Byte(1u << (mode & 7));
+        const bool bit=(target & mask)!=0;
+        switch (mode >> 4) {
+        case 0x0: flags.carry=bit; break; // MOV1 CY,bit
+        case 0x1: // MOV1 bit,CY
+            target=Byte((target & ~mask) | (flags.carry ? mask : 0));
+            break;
+        case 0x2: flags.carry=flags.carry && bit; break;
+        case 0x3: flags.carry=flags.carry && !bit; break;
+        case 0x4: flags.carry=flags.carry || bit; break;
+        case 0x5: flags.carry=flags.carry || !bit; break;
+        case 0x6: flags.carry=flags.carry!=bit; break;
+        case 0x7: target^=mask; break;
+        case 0x8: target|=mask; break;
+        case 0x9: target&=~mask; break;
+        case 0xa: case 0xb: // BF, BT
+        case 0xc: case 0xd: { // BFSET, BTCLR
+            const auto disp=b.read(Word(pc+length));
+            if (!disp) return Status::unmapped;
+            const bool take=bit==bool(mode & 0x10);
+            if (take && mode>=0xc0) target^=mask;
+            relativeBranch(length+1,*disp,take);
+            return Status::ran;
+        }
+        default: return Status::unsupported;
+        }
+        pc+=length;
+        return Status::ran;
+    }
+
     Status step(Bus& b) {
         unmappedData.reset();
         attemptedWrite.reset();
@@ -322,16 +354,15 @@ struct Cpu {
             pc+=3;
             return Status::ran;
         }
-        if (*op==0x03) { // BF/BT X.bit or A.bit (RSS=0)
+        if (*op>=0x40 && *op<=0x42) { // CLR1, SET1, NOT1 CY
+            flags.carry=*op==0x42 ? !flags.carry : *op==0x41;
+            ++pc;
+            return Status::ran;
+        }
+        if (*op==0x03) { // X.bit or A.bit (RSS=0)
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
-            if ((*mode & 0xe0)!=0xa0) return Status::unsupported;
-            const auto disp=b.read(Word(pc+2));
-            if (!disp) return Status::unmapped;
-            const Byte value=registers[(*mode >> 3) & 1];
-            const bool set=(value & (1u << (*mode & 7)))!=0;
-            relativeBranch(3,*disp,set==bool(*mode & 0x10));
-            return Status::ran;
+            return bitOperation(b,*mode,registers[(*mode >> 3) & 1],2);
         }
         if (*op==0x07) {
             const auto mode=b.read(Word(pc+1));

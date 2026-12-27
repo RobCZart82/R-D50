@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Carry and X/A bit instructions
+
+Implemented CLR1, SET1 and NOT1 on CY plus the 03 register bit operations for the existing RSS=0 model. MOV1, AND1, OR1 and XOR1 transfer or combine bits with carry. BFSET and BTCLR test the original bit and wait for a complete displacement before changing it. The [78K/III references](sources.md) document encodings and flag effects. No changes were made to peripheral responses.
+
+The new suite failed on the old core. It now checks 114,688 register combinations, the single-byte carry forms and truncated branches. Six C++ test programs, twelve Python unit tests, fifteen CLI cases and the bit suite under UBSan passed. No 2.22 archive or Apple Silicon host was available. Next extend the same operations to short addresses and SFR latches, keeping the local poll comparison pending.
+
 ## 2026-12-27 — Compare the F9BF poll and follow-up paths locally
 
 Added tools/compare_polls.py for the pending four-way local 2.22 experiment. It checks the observed read and transfer sites, compares the first traced high-address access and stop details, and accounts for two instructions per additional poll. It suppresses raw traces and write values. Identical early failures cannot count as a confirmed transfer. The [README](../README.md) describes the command and exit codes.

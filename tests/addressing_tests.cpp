@@ -231,7 +231,7 @@ int main() {
         }
     }
     const auto prior=cpu.registers;
-    for (Byte mode : {0x9f,0xc0,0xd0,0xe0,0xff}) {
+    for (Byte mode : {0xe0,0xef,0xf0,0xff}) {
         CHECK(run({3,mode,1})==Status::unsupported && cpu.pc==0x100);
     }
     for (Word start : {0xdffe,0xdfff}) {
