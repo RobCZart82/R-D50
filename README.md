@@ -45,6 +45,15 @@ Append `--f9bf 5a` to `--bank 4 --trace-f8-init` to supply a single experimental
 
 Add `--forward-f9bf` alongside `--f9bf 5a` to log and discard one matching write to 0xF800 during the instruction immediately following injection. No register state is inferred for the peripheral.
 
+To compare the static candidates with one experimental post-transfer sequence, run
+
+```sh
+python3 tools/io_sites.py /path/to/d50.zip
+python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --forward-f9bf --trace-f8-sequence
+```
+
+After successful forwarding, the last flag logs and discards one ordered set of writes to 0xF800 through 0xF804. Unlike the earlier zero initialization, these bytes can have any value. Unexpected F8 addresses, reads and a second pass still stop the probe. The supplied 5A is a test value. No device is identified by this experiment.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

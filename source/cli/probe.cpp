@@ -35,6 +35,11 @@ int main(int argc, char** argv) {
             std::cout << "Experimental F9BF sample armed: " << hex << '\n';
         } else if (arg=="--forward-f9bf") {
             forward=true;
+        } else if (arg=="--trace-f8-sequence") {
+            b.tracePostForward = [](std::uint16_t address, d50::Byte value) {
+                std::cout << "Experimental F8 sequence address=" << std::setw(4)
+                          << address << " ignored value=" << std::setw(2) << unsigned(value) << '\n';
+            };
         } else if (arg=="--mirror") {
             std::copy_n(b.firmware.begin(), b.internal.size(), b.internal.begin());
         } else if (arg=="--bank" && ++i<argc) {
@@ -44,6 +49,7 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
+    if (b.tracePostForward && !forward) return 2;
     if (forward && !b.f9bfSample) return 2;
     d50::Cpu cpu(b);
     std::cout << std::hex << std::setfill('0');
@@ -52,9 +58,11 @@ int main(int argc, char** argv) {
         const auto sample=b.f9bfSample;
         const auto expected=b.expectedForward;
         auto result=cpu.step(b);
-        if (expected && !b.expectedForward)
+        if (expected && !b.expectedForward) {
             std::cout << "Experimental ignored F800 transfer PC=" << std::setw(4)
                       << start << " value=" << std::setw(2) << unsigned(*expected) << '\n';
+            if (b.tracePostForward && result==d50::Status::ran) b.nextF8Store=0xf800;
+        }
         b.expectedForward.reset();
         if (forward && sample && !b.f9bfSample) b.expectedForward=sample;
         if (sample && !b.f9bfSample)

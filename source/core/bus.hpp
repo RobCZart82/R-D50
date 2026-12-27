@@ -45,6 +45,9 @@ struct Bus {
     }
     // Armed by the probe for exactly one instruction after an injected read.
     std::optional<Byte> expectedForward;
+    // Separate from the initialization sink. No values are returned on reads.
+    std::optional<std::uint16_t> nextF8Store;
+    void (*tracePostForward)(std::uint16_t, Byte) = nullptr;
     unsigned f8Writes = 0;
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
@@ -54,7 +57,11 @@ struct Bus {
             traceE7Write(a, v);
         else if (a == 0xf800 && expectedForward == v)
             expectedForward.reset();
-        else if (traceF8Write && f8Writes < 32 * 5 && a == 0xf800 + f8Writes % 5 && v == 0) {
+        else if (tracePostForward && nextF8Store == a && a >= 0xf800 && a <= 0xf804) {
+            tracePostForward(a, v);
+            if (a == 0xf804) nextF8Store.reset();
+            else ++*nextF8Store;
+        } else if (traceF8Write && f8Writes < 32 * 5 && a == 0xf800 + f8Writes % 5 && v == 0) {
             ++f8Writes;
             traceF8Write(a, v);
         } else return false;
