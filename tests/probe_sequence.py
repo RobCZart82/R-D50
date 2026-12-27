@@ -256,6 +256,17 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(log.count('Injected F9BF read'), 2)
             self.assertIn(f'data={address} read stop=unmapped', log)
 
+    def test_shift_status_through_user_flag(self):
+        # SHR A,2 extracts bit 1. Save it in UF, clear CY, then branch on UF.
+        tail = [9, 0xf0, 0xbf, 0xf9, 0x30, 0x91, 2, 0x13, 0x40, 2, 0xd3, 4,
+                9, 0xf0, 1, 0xf8, 9, 0xf0, 2, 0xf8]
+        for value, address in [('02', 'f802'), ('fd', 'f801')]:
+            args = FORWARD + TRACE + ['--second-f9bf', value]
+            status, log = probe(args, [(i, 0) for i in range(5)], tail)
+            self.assertEqual(status, 1)
+            self.assertEqual(injected_samples(log), ['00', value])
+            self.assertIn(f'data={address} read stop=unmapped', log)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])
