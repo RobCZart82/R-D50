@@ -35,8 +35,12 @@ class PcmVoice {
 public:
     bool active() const noexcept { return region.end!=0; }
 
+    static bool validRate(double wordsPerFrame) noexcept {
+        return wordsPerFrame>=1.0/unit && wordsPerFrame<=PcmDecoder::words;
+    }
+
     bool setRate(double wordsPerFrame) noexcept {
-        if (!(wordsPerFrame>=1.0/unit && wordsPerFrame<=PcmDecoder::words)) return false;
+        if (!validRate(wordsPerFrame)) return false;
         step=static_cast<std::uint64_t>(wordsPerFrame*unit+0.5);
         return true;
     }
