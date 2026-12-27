@@ -1,6 +1,6 @@
 # R-D50 engineering sources
 
-Reviewed 2026-12-25. This is a research index. No third-party code or data was imported in this update. License labels describe the linked files or SDK revision reviewed. Recheck the exact revision and its dependencies before reuse.
+Initially reviewed 2026-12-25. Bit operations revisited 2026-12-27. This is a research index. No third-party code or data was imported in this update. License labels describe the linked files or SDK revision reviewed. Recheck the exact revision and its dependencies before reuse.
 
 ## Board and CPU documentation
 
@@ -8,7 +8,7 @@ Reviewed 2026-12-25. This is a research index. No third-party code or data was i
 | --- | --- |
 | [Roland D-50 Service Notes](https://synfo.nl/servicemanuals/Roland/D-50_SERVICE_NOTES.pdf) | Follow IC25 address lines, chip selects and port outputs to identify the bank selector and the device selected at 0xE702. |
 | [D-50 / D-550 supplementary notes](https://www.synfo.nl/servicemanuals/Roland/D-50_D-550_SERVICE_SUPPLEMENTARY.pdf) | Cross-check board revisions before applying the older schematics to the D78312G-022. |
-| [Renesas 78K/III Series Software Basic](https://www.renesas.com/en/document/apn/78kiii-series-software-basic) | Appendix A, CALL and BR tables. For [rp1] the low target byte is at rp1 and the high byte at rp1+1. Use the conditional branch table for signed and unsigned comparisons. The tables do not establish cycle timing or D-50 peripheral behavior. |
+| [Renesas 78K/III Series Software Basic](https://www.renesas.com/en/document/apn/78kiii-series-software-basic) | Appendix A, CALL and BR tables. For [rp1] the low target byte is at rp1 and the high byte at rp1+1. Use the conditional branch table for signed and unsigned comparisons. Appendix A, PDF pages 136–140, covers bit operations, carry effects and BFSET/BTCLR. The tables do not establish cycle timing or D-50 peripheral behavior. |
 | [µPD78312A manual text](https://manuals.plus/m/dcb55460b0bbdf95928db975dc6f0a0af7ac47d75feba5b8afb797beda5ac07d) | Chapter 3, PSW item (f) defines the byte AC boundary at bit 3. Section 10.6.4 lists word arithmetic flag effects. |
 | [78K/III family instruction manual](https://manualzz.com/doc/12072387/renesas-78k-iii-%C2%B5pd78352a--%C2%B5pd78356--%C2%B5pd78366a--%C2%B5pd78372-...) | ADDW, SUBW and CMPW descriptions on pp. 157–159 mark AC undefined. INC and DEC update AC. This family reference does not establish a deterministic word AC value on the D-50 CPU. |
 | [NEC µPD78312A manual](https://www.bitsavers.org/components/nec/uPD783xx/NEC_uPD78312A_User_Manual.pdf) | Chapter 10 covers the instruction set. Section 10.6.15, p. 10-212, describes MOVM and MOVBK. Verify differences with the non-A processor. |
@@ -20,7 +20,7 @@ Reviewed 2026-12-25. This is a research index. No third-party code or data was i
 | Source | License observed | Engineering use and limits |
 | --- | --- | --- |
 | MAME [D-50 driver](https://github.com/mamedev/mame/blob/master/src/mame/roland/roland_d50.cpp) and [key scanner](https://github.com/mamedev/mame/blob/master/src/mame/roland/mb63h149.cpp) | BSD-3-Clause, AJR | ROM identifiers, address window and key matrix. The skeleton driver cannot establish the real bank wiring. |
-| MAME [78K/III decoder](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3d.cpp), [shared addressing](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78kd.cpp), [CPU](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3.cpp) | BSD-3-Clause, AJR | Check decoder forms including 09 F0/F1. Disassembly alone cannot validate timing or execution. |
+| MAME [78K/III decoder](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3d.cpp), [shared addressing](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78kd.cpp), [CPU](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3.cpp) | BSD-3-Clause, AJR | Check decoder forms including 09 F0/F1. See dasm_02xx and dasm_08xx for register, short-address and SFR bit operands. Disassembly alone cannot validate timing or execution. |
 | MAME [HD44780](https://github.com/mamedev/mame/blob/master/src/devices/video/hd44780.cpp) | BSD-3-Clause, Sandro Ronco | Possible character LCD command model. Confirm the LM402802 interface independently first. |
 | [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) · [license](https://github.com/steinbergmedia/vst3sdk/blob/master/LICENSE.txt) | MIT | Plug-in entry points, MIDI events and host validation. |
 | [CLAP](https://github.com/free-audio/clap) · [license](https://github.com/free-audio/clap/blob/main/LICENSE) | MIT | Optional host adapter, parameter and event APIs. |
