@@ -8,7 +8,7 @@
 int main(int argc, char** argv) {
     d50::Bus b;
     bool forward=false, retryPending=false;
-    std::optional<unsigned> retries;
+    std::optional<unsigned> retries, polls;
     std::optional<d50::Byte> secondSample, afterSample;
     bool forwardAfter=false;
     enum class Phase { idle, finalStatus, followUpRead, bitTest, followUpStore };
@@ -40,10 +40,11 @@ int main(int argc, char** argv) {
             if (parsed.ec!=std::errc{} || parsed.ptr!=end) return 2;
             slot=d50::Byte(value);
             std::cout << "Experimental sample " << arg << " requested: " << hex << '\n';
-        } else if (arg=="--f8-retries" && ++i<argc) {
+        } else if ((arg=="--f8-retries" || arg=="--f9bf-polls") && ++i<argc) {
             std::string_view count(argv[i]);
-            if (retries || count.size()!=1 || count[0]<'0' || count[0]>'8') return 2;
-            retries=count[0]-'0';
+            auto& slot=arg=="--f8-retries" ? retries : polls;
+            if (slot || count.size()!=1 || count[0]<'0' || count[0]>'8') return 2;
+            slot=count[0]-'0';
         } else if (arg=="--forward-f9bf") {
             forward=true;
         } else if (arg=="--forward-after-f9bf") {
@@ -62,12 +63,18 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
-    if (forwardAfter && !afterSample) return 2;
+    if ((forwardAfter || polls) && !afterSample) return 2;
     if (afterSample && !retries) return 2;
     if (retries && (secondSample || !b.tracePostForward)) return 2;
     if (secondSample && !b.tracePostForward) return 2;
     if (b.tracePostForward && !forward) return 2;
     if (forward && !b.f9bfSample) return 2;
+    unsigned remainingPolls=polls.value_or(0);
+    d50::Word pollSite=0;
+    auto armFollowUp=[&] {
+        b.f9bfSample=remainingPolls ? d50::Byte{2} : *afterSample;
+        phase=Phase::followUpRead;
+    };
     d50::Cpu cpu(b);
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
@@ -95,22 +102,26 @@ int main(int argc, char** argv) {
         if (result==d50::Status::ran) {
             switch (phase) {
             case Phase::finalStatus:
-                if (consumed) {
-                    b.f9bfSample=afterSample;
-                    phase=Phase::followUpRead;
-                }
+                if (consumed) armFollowUp();
                 break;
             case Phase::followUpRead:
                 if (consumed) {
                     const bool absolute=b.read(start)==0x09 && b.read(d50::Word(start+1))==0xf0;
-                    phase=absolute && forwardAfter && !(*sample & 2) ? Phase::bitTest : Phase::idle;
+                    pollSite=start;
+                    const bool allowStore=forwardAfter && !(*sample & 2);
+                    phase=absolute && (remainingPolls || allowStore) ? Phase::bitTest : Phase::idle;
                 }
                 break;
             case Phase::bitTest:
                 phase=Phase::idle;
-                if (b.read(start)==0x03 && b.read(d50::Word(start+1))==0xb9 &&
-                    cpu.pc==d50::Word(start+3) && b.read(cpu.pc)==0x09 &&
-                    b.read(d50::Word(cpu.pc+1))==0xf1) {
+                if (b.read(start)!=0x03 || b.read(d50::Word(start+1))!=0xb9) break;
+                if (remainingPolls) {
+                    // Only the observed return to the same absolute read can repeat.
+                    if (cpu.pc!=pollSite) break;
+                    --remainingPolls;
+                    armFollowUp();
+                } else if (cpu.pc==d50::Word(start+3) && b.read(cpu.pc)==0x09 &&
+                           b.read(d50::Word(cpu.pc+1))==0xf1) {
                     b.expectedForward=afterSample;
                     phase=Phase::followUpStore;
                 }

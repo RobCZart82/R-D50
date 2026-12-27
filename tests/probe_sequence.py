@@ -20,6 +20,10 @@ def probe(args, stores, tail=(9, 0xf0, 0, 0xf8)):
     return result.returncode, result.stdout.decode()
 
 
+def injected_samples(log):
+    return [line[-2:] for line in log.splitlines() if line.startswith('Injected F9BF')]
+
+
 class SequenceTests(unittest.TestCase):
     def test_one_pass(self):
         writes = list(enumerate([0, 17, 255, 0, 42]))
@@ -81,8 +85,7 @@ class SequenceTests(unittest.TestCase):
             status, log = probe(opts, [], (batch + read) * (n + 1) + batch)
             self.assertEqual(status, 1)
             self.assertEqual(log.count('F8 sequence'), 5 * (n + 1))
-            samples = [line[-2:] for line in log.splitlines() if line.startswith('Injected F9BF')]
-            self.assertEqual(samples, ['00'] + ['01'] * n + ['00'])
+            self.assertEqual(injected_samples(log), ['00'] + ['01'] * n + ['00'])
             self.assertIn('data=f800 write=00 stop=unmapped', log)
         for tail in [batch + batch, batch + read + read, batch[:-4] + read]:
             status, log = probe(args + ['1'], [], tail)
@@ -142,6 +145,57 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertNotIn('F800 follow-up', log)
         self.assertIn('data=f800 write=04 stop=unmapped', log)
+
+    def test_read_poll_limits(self):
+        opts = FORWARD + TRACE + ['--f8-retries', '0', '--after-f9bf', 'a5',
+                                  '--forward-after-f9bf', '--f9bf-polls']
+        read = [9, 0xf0, 0xbf, 0xf9]
+        loop = read + [3, 0xb9, 0xf9]  # BT A.1 back to this read
+        write = [9, 0xf1, 0, 0xf8]
+        for n in range(9):
+            status, log = probe(opts + [str(n)], [(i, 0) for i in range(5)],
+                                read + loop + write + read)
+            self.assertEqual(status, 1)
+            self.assertEqual(injected_samples(log), ['00', '00'] + ['02'] * n + ['a5'])
+            self.assertEqual(log.count('F800 follow-up'), 1)
+            self.assertIn('data=f9bf read stop=unmapped', log)
+        for bad in [[], ['9'], ['00'], ['-1'], ['a'], ['0', '--f9bf-polls', '1']]:
+            self.assertEqual(probe(opts + bad, [])[0], 2)
+        self.assertEqual(probe(FORWARD + TRACE + ['--f8-retries', '0',
+                                                   '--f9bf-polls', '1'], [])[0], 2)
+
+    def test_poll_branch_and_exhaustion(self):
+        opts = FORWARD + TRACE + ['--f8-retries', '0', '--f9bf-polls', '1']
+        read = [9, 0xf0, 0xbf, 0xf9]
+        back = [3, 0xb9, 0xf9]
+        stores = [(i, 0) for i in range(5)]
+        # Missing branch, different read site, or BF A.0 to the same site.
+        for branch in [[], [3, 0xb9, 0], [3, 0xa8, 0xf9]]:
+            status, log = probe(opts + ['--after-f9bf', '55'], stores, read * 2 + branch + read)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('Injected F9BF read'), 3)
+            self.assertIn('data=f9bf read stop=unmapped', log)
+        # A final sample with bit 1 still set must not grant an extra iteration.
+        status, log = probe(opts + ['--after-f9bf', 'ff'], stores, read * 2 + back)
+        self.assertEqual(status, 1)
+        self.assertEqual(log.count('Injected F9BF read'), 4)
+        self.assertIn('data=f9bf read stop=unmapped', log)
+
+    def test_polls_after_write_retry(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        batch = [byte for i in range(5) for byte in (9, 0xf1, i, 0xf8)]
+        for retries in range(9):
+            for polls in range(9):
+                with self.subTest(retries=retries, polls=polls):
+                    opts = FORWARD + TRACE + ['--f8-retries', str(retries),
+                                              '--f9bf-polls', str(polls), '--after-f9bf', '00']
+                    tail = (batch + read) * (retries + 1) + read + [3, 0xb9, 0xf9, 9, 0xf1, 0, 0xf8]
+                    status, log = probe(opts, [], tail)
+                    self.assertEqual(status, 1)
+                    self.assertEqual(log.count('F8 sequence'), 5 * (retries + 1))
+                    expected = ['00'] + ['01'] * retries + ['00'] + ['02'] * polls + ['00']
+                    self.assertEqual(injected_samples(log), expected)
+                    self.assertIn('data=f800 write=00 stop=unmapped', log)
 
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)

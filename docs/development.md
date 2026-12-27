@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Bound the F9BF read loop separately from F8 retries
+
+The optional poll experiment supplies 02 before the chosen follow-up sample. Each additional read requires BT A.1 to return to the same absolute read. A different target or instruction ends the experiment. The final sample cannot renew its own budget. This is a hypothesis from the earlier 2.22 bit 1 trials. Neither the number of polls nor the byte 02 is a hardware specification.
+
+Three new CLI cases failed before implementation. Five C++ programs, eight Python unit tests and thirteen CLI cases passed, including all 81 combinations of write retries and read polls. The CLI suite also passed under UBSan. No local 2.22 or Apple Silicon run was possible. Next compare the zero-poll and one-poll traces on the local image and record the first access after the follow-up transfer.
+
 ## 2026-12-27 — Guard the follow-up transfer to F800
 
 Added an optional one-shot sink for the matching absolute store after a clear bit 1 and a fall-through BT A.1. The experiment is based on the previous 2.22 traces and the [78K/III decoder](sources.md). It never restarts the five-write sequence. The new tests cover all 256 sample values and adjacent instructions. An indirect read incorrectly armed the sink in the initial implementation. The regression now requires an absolute read. Five C++ programs, eight Python unit tests and ten CLI cases passed, including a CLI rerun under UBSan. No local ROM or Apple Silicon host was available to confirm the instruction pattern at 0xAE3F. Next test bounded polling when bit 1 stays set.
