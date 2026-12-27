@@ -116,4 +116,47 @@ int main() {
     c.pc=0xdfff;
     bus.work.back()=0x0a;
     CHECK(c.step(bus)==Status::unmapped && !c.unmappedData && !c.attemptedWrite);
+
+    // Indexed loads use the old accumulator when A itself selects the cell.
+    for (Byte mode : {0x10,0x30}) {
+        const unsigned reg=mode==0x10 ? 1 : 3;
+        bus.internal[0]=0x0a;
+        bus.internal[1]=mode;
+        for (unsigned index=0; index<256; ++index) {
+            c.pc=0;
+            c.flags={true,false,true,false,true};
+            c.registers[1]=c.registers[3]=Byte(~index);
+            c.registers[reg]=Byte(index);
+            auto expected=c.registers;
+            bus.internal[2]=0xff;
+            bus.internal[3]=0xc0;
+            bus.work[0xff+index]=Byte(index^0x5a);
+            expected[1]=Byte(index^0x5a);
+            CHECK(c.step(bus)==Status::ran && c.pc==4 && c.registers==expected);
+            CHECK(c.flags.zero && !c.flags.carry && c.flags.sign && !c.flags.overflow);
+            CHECK(c.flags.auxiliaryCarry==true && !c.unmappedData && !c.attemptedWrite);
+        }
+        c.pc=0;
+        bus.internal[3]=0xff;
+        c.registers[reg]=1;
+        CHECK(c.step(bus)==Status::ran && c.registers[1]==bus.internal[0]);
+        c.pc=0;
+        bus.internal[2]=0xbe;
+        bus.internal[3]=0xf9;
+        c.registers[reg]=1;
+        const auto before=c.registers;
+        CHECK(c.step(bus)==Status::unmapped && c.pc==0 && c.registers==before);
+        CHECK(c.unmappedData==0xf9bf && !c.attemptedWrite);
+        bus.f9bfSample=0x5a;
+        for (Word start : {0xdffd,0xdffe,0xdfff}) {
+            c.pc=start;
+            bus.write(start,0x0a);
+            if (start<0xdfff) bus.write(start+1,mode);
+            if (start<0xdffe) bus.write(start+2,0xbe);
+            CHECK(c.step(bus)==Status::unmapped && c.pc==start && c.registers==before);
+            CHECK(!c.unmappedData && bus.f9bfSample==0x5a);
+        }
+        c.pc=0;
+        CHECK(c.step(bus)==Status::ran && c.registers[1]==0x5a && !bus.f9bfSample);
+    }
 }

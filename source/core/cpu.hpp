@@ -213,15 +213,21 @@ struct Cpu {
             pc+=2;
             return Status::ran;
         }
-        if (*op==0x0a) { // MOV base16[A/B],A
+        if (*op==0x0a) { // MOV between A and base16[A/B]
             auto mode=b.read(pc+1);
             if (!mode) return Status::unmapped;
-            if (*mode!=0x90 && *mode!=0xb0) return Status::unsupported;
+            if ((*mode & 0x5f)!=0x10) return Status::unsupported;
             auto lo=b.read(pc+2), hi=b.read(pc+3);
             if (!lo || !hi) return Status::unmapped;
-            const Byte index=registers[*mode==0x90 ? 1 : 3];
-            if (!store(b,Word((*lo | (*hi<<8))+index),registers[1]))
-                return Status::unmapped;
+            const Byte index=registers[(*mode & 0x20) ? 3 : 1];
+            const Word address=Word((*lo | (*hi<<8))+index);
+            if (*mode & 0x80) {
+                if (!store(b,address,registers[1])) return Status::unmapped;
+            } else {
+                const auto data=load(b,address);
+                if (!data) return Status::unmapped;
+                registers[1]=*data;
+            }
             pc+=4;
             return Status::ran;
         }

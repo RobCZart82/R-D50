@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Indexed byte loads at the AE9C stop
+
+Implemented MOV A,base16[A] and MOV A,base16[B] alongside the existing stores using the [decoder reference](sources.md). Both calculate the wrapped address before replacing A. A failed read leaves the accumulator unchanged. The new tests failed on the previous core and now cover 512 index cases, wraparound, unmapped reads and truncated instructions.
+
+All seven CTest targets, thirteen Python tests and the memory suite under UBSan passed on Apple Silicon. With --trace-ae92 the four local 2.22 comparisons now execute the indexed load and return to AE92 after 6,968 or 6,970 instructions. Without it the original stop is unchanged. Next measure how many times the same store repeats under a bounded experiment.
+
 ## 2026-12-27 — One guarded F800 write at AE92
 
 Added --trace-ae92 to the CLI probe and comparison tool. The experiment requires bank 4, the AE38 poll and an accepted AE3F transfer. Only the first visit to AE92 can discard the absolute F800 store. There is no readback or automatic restart of the earlier sequence. The comparison checks the additional byte privately.
