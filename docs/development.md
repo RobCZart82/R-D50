@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Fixed-page calls and stack boundaries
+
+Implemented two-byte CALLF using the [78K/III decoder](sources.md) for the 0x0800–0x0FFF target range. Absolute CALL and CALLF now share the checked work-RAM stack path. All 2,048 destinations returned to the next instruction in synthetic tests. Nested mixed calls, invalid stack pointers and a missing operand were also checked. Five C++ programs, eight Python unit tests and two CLI cases passed. Next cover transfers through register pairs. No local D-50 ROM was available.
+
 ## 2026-12-27 — Branch on overflow, sign and short-address bits
 
 Implemented BNV, BV, BN, BP and BT saddr.bit using the existing modeled flags and short-address map. Relative displacements start after the entire instruction. The [78K/III decoder](sources.md) supplied the encodings. Tests passed for all 32,768 combinations of eight flag branches, 16 flag states and 256 displacements, plus bit tests on both sides of the short-address boundary and an arithmetic-to-branch program. All four C++ test programs, eight Python unit tests and two CLI cases passed. No hardware trace was available. Next verify remaining direct control transfers and stack behavior with synthetic calls while the F8 trace awaits local ROM access.
