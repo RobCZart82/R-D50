@@ -54,4 +54,58 @@ int main() {
     bus.write(0xdfff,0xdd); // BTCLR RBS1 without a displacement
     CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe && cpu.registers==before);
     CHECK(run(5,0xb8)==Status::unsupported && cpu.pc==0x100 && cpu.registers==before);
+
+    Cpu mapped(bus,Cpu::RamLayout::registerBanks);
+    Cpu flat(bus);
+    // Write all banks without switching, then read via absolute register names.
+    for (unsigned offset=0x80; offset<=0xff; ++offset) {
+        CHECK(mapped.store(bus,Word(0xfe00+offset),Byte(offset)));
+        CHECK(flat.store(bus,Word(0xfe00+offset),Byte(offset)));
+        CHECK(mapped.shortByte(offset)==offset && flat.shortByte(offset)==offset);
+    }
+    for (unsigned bank=0; bank<8; ++bank) {
+        mapped.registers.select(bank);
+        flat.registers.select(bank);
+        const Byte base=Byte(0xf0-bank*16);
+        for (unsigned reg=0; reg<16; ++reg) {
+            CHECK(mapped.registers[reg]==base+reg && flat.registers[reg]==0);
+            mapped.registers[reg]=Byte(reg);
+            CHECK(mapped.load(bus,0xfe00+base+reg)==reg);
+            CHECK(flat.load(bus,0xfe00+base+reg)==base+reg);
+        }
+        mapped.setShortWord(base+14,0xabcd);
+        CHECK(mapped.pair(Cpu::HL)==0xabcd);
+        mapped.setPair(Cpu::DE,0x7654);
+        CHECK(mapped.shortWord(base+12)==0x7654);
+    }
+    mapped.shortByte(0x7f)=0xbb;
+    mapped.shortByte(1)=0x44;
+    CHECK(mapped.load(bus,0xfe7f)==0xbb && mapped.load(bus,0xfe01)==0);
+    CHECK(mapped.sfr[1]==0x44 && !mapped.load(bus,0xff00));
+
+    // Reject active register collisions before any data read or pointer change.
+    mapped.registers.select(0);
+    for (Word target : {0xfef2,0xfefc,0xfefd,0xfefe,0xfeff}) {
+        mapped.setPair(Cpu::DE,target);
+        mapped.setPair(Cpu::HL,0xf9bf);
+        mapped.registers[2]=1;
+        bus.f9bfSample=0x55;
+        const auto snapshot=mapped.registers;
+        mapped.pc=0x400;
+        CHECK(mapped.transfer(bus,0x20)==Status::unsupported);
+        CHECK(mapped.pc==0x400 && mapped.registers==snapshot && bus.f9bfSample==0x55);
+    }
+    // A collision on the second byte retains the completed first transfer.
+    mapped.setPair(Cpu::DE,0xfef1);
+    mapped.setPair(Cpu::HL,0xc000);
+    bus.work[0]=0x42;
+    mapped.registers[2]=2;
+    CHECK(mapped.transfer(bus,0x20)==Status::unsupported);
+    CHECK(mapped.registers[1]==0x42 && mapped.pair(Cpu::HL)==0xc001);
+    CHECK(mapped.pair(Cpu::DE)==0xfef2 && mapped.registers[2]==1 && mapped.pc==0x400);
+    // C in a different bank is an ordinary destination.
+    mapped.setPair(Cpu::DE,0xfee2);
+    mapped.setPair(Cpu::HL,0xf9bf);
+    CHECK(mapped.transfer(bus,0x20)==Status::ran && !bus.f9bfSample);
+    CHECK(mapped.registers[2]==0 && mapped.shortByte(0xe2)==0x55);
 }

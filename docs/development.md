@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Opt-in register bank mapping in internal RAM
+
+Added --register-ram to the reset probe. This tests the [FE80–FEFF layout](sources.md) using the same storage for short addresses, absolute data and the eight banks. RB7 starts at FE80, RB0 at FEF0. The flat default and external window remain unchanged. A block store that would change a live counter or pointer stops before the conflicting byte, preserving completed transfers and avoiding an unbounded loop.
+
+The CLI regression failed before implementation. Tests cover all 128 mapped bytes, pair order, inactive banks, address boundaries, transfer collisions and the default path. Seven C++ suites, twelve Python tests, eighteen CLI cases and the bank suite under UBSan passed on Linux. No local 2.22 ROM or Apple Silicon run was available. Next compare flat and mapped traces with the local firmware and reconcile the Mac-only AE92 branch before claiming any change in boot progress.
+
 ## 2026-12-27 — Select CPU register banks independently of the external window
 
 Implemented SEL RB0 through SEL RB7 in the RSS=0 subset. The eight banks retain their sixteen bytes independently. PSWH bit operations on RBS0..2 use the same selector and commit only after a complete instruction. The [manual and decoder](sources.md) document the distinction between SEL and SEL with ALT. Alternate registers and the internal RAM overlap are still separate work.

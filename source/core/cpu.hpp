@@ -14,6 +14,10 @@ public:
     Byte bank() const { return selected; }
     Byte& operator[](unsigned index) { return banks[selected][index]; }
     Byte operator[](unsigned index) const { return banks[selected][index]; }
+    // FE80..FE8F maps RB7 and FEF0..FEFF maps RB0.
+    Byte& mappedByte(Byte offset) {
+        return banks[7-((offset >> 4) & 7)][offset & 15];
+    }
     void fill(Byte value) { banks[selected].fill(value); }
     bool operator==(const RegisterFile& other) const {
         return selected==other.selected && banks==other.banks;
@@ -30,8 +34,15 @@ struct Cpu {
     std::optional<Byte> attemptedWrite;
     Memory<256> sfr{}, shortRam{};
     RegisterFile registers;
+    enum class RamLayout { flat, registerBanks };
+    RamLayout layout;
+    Byte& internalByte(Byte offset) {
+        if (layout==RamLayout::registerBanks && offset>=0x80)
+            return registers.mappedByte(offset);
+        return shortRam[offset];
+    }
     Byte& shortByte(Byte addr) {
-        return addr < 0x20 ? sfr[addr] : shortRam[addr];
+        return addr < 0x20 ? sfr[addr] : internalByte(addr);
     }
     // Callers validate alignment before reading or writing either byte.
     Word shortWord(Byte addr) {
@@ -45,7 +56,8 @@ struct Cpu {
         return (opcode & 3)==1 ? Flags::WordOp::add :
                (opcode & 3)==2 ? Flags::WordOp::sub : Flags::WordOp::compare;
     }
-    explicit Cpu(const Bus& b) : pc(b.resetVector()) {}
+    explicit Cpu(const Bus& b, RamLayout ram=RamLayout::flat)
+        : pc(b.resetVector()), layout(ram) {}
 
     static constexpr unsigned DE = 12, HL = 14;
     // The low encoding bit selects the upper four register pairs.
@@ -60,17 +72,17 @@ struct Cpu {
         registers[index+1] = Byte(value >> 8);
     }
 
-    // FE00..FEFF is the current flat internal RAM model. The short form
+    // FE00..FEFF is internal data RAM. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
     std::optional<Byte> load(Bus& b, Word address) {
-        if ((address >> 8)==0xfe) return shortRam[Byte(address)];
+        if ((address >> 8)==0xfe) return internalByte(Byte(address));
         const auto value=b.readData(address);
         if (!value) unmappedData=address;
         return value;
     }
     bool store(Bus& b, Word address, Byte value) {
         if ((address >> 8)==0xfe) {
-            shortRam[Byte(address)]=value;
+            internalByte(Byte(address))=value;
             return true;
         }
         if (b.write(address,value)) return true;
@@ -86,6 +98,14 @@ struct Cpu {
         const int stride = (mode & 0x10) ? -1 : 1;
         const bool block = mode & 0x20;
         do {
+            // Do not guess the ordering of a store into its own live counter
+            // or pointer. In particular rewriting C could make this loop unbounded.
+            if (layout==RamLayout::registerBanks && (pair(DE) >> 8)==0xfe) {
+                auto& dest=internalByte(Byte(pair(DE)));
+                if (&dest==&registers[2] || &dest==&registers[DE] || &dest==&registers[DE+1] ||
+                    (block && (&dest==&registers[HL] || &dest==&registers[HL+1])))
+                    return Status::unsupported;
+            }
             auto value = block ? load(b,pair(HL)) : std::optional<Byte>{registers[1]};
             if (!value || !store(b,pair(DE),*value)) return Status::unmapped;
             setPair(DE,pair(DE)+stride);
