@@ -1,5 +1,6 @@
 #include "cpu.hpp"
 #include <algorithm>
+#include <bitset>
 #include <iostream>
 #define CHECK(x) do { if (!(x)) { std::cerr << "Failed line " << __LINE__; return 1; } } while(false)
 
@@ -20,8 +21,28 @@ int main() {
             CHECK(f.carry==(raw<0 || raw>255));
         }
     }
+    // Logical operations overwrite P/V with even parity and leave CY alone.
+    for (unsigned a=0; a<256; ++a) for (unsigned b=0; b<256; ++b) {
+        const unsigned results[]={a & b, a ^ b, a | b};
+        for (unsigned i=0; i<3; ++i) for (bool cy : {false,true}) {
+            const Byte result=Byte(results[i]);
+            const bool even=std::bitset<8>(result).count()%2==0;
+            Flags f{false,cy,false,!even};
+            CHECK(f.apply(Byte(i+4),Byte(a),Byte(b))==result);
+            CHECK(f.overflow==even && f.carry==cy);
+            CHECK(f.zero==(result==0) && f.sign==(result>=128));
+            CHECK(f.branch(0x84)==!even && f.branch(0x85)==even);
+        }
+    }
     Bus b;
     Cpu c(b);
+    // XOR A,#3 sets even parity. ADD A,#1 replaces P/V with no overflow.
+    Byte parity[]={0xad,3,0x85,2,0xb9,0,0xa8,1,0x84,0xfe};
+    std::copy_n(parity,sizeof parity,b.internal.begin()+0x500);
+    c.pc=0x500;
+    for (int i=0; i<4; ++i) CHECK(c.step(b)==Status::ran);
+    CHECK(c.pc==0x508 && c.registers[1]==4 && !c.flags.overflow);
+    c.registers[1]=0;
     Byte code[]={0x6e,1,5,0xbb,3,0xba,4,0x32,0xfe,0x33,0xfa,0x56};
     std::copy_n(code,sizeof code,b.internal.begin()+64);
     c.pc=64;

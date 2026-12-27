@@ -2,7 +2,8 @@
 #include "bus.hpp"
 
 namespace d50 {
-// Modeled flags only. AC and parity are not consumed by this subset.
+// AC is not modeled yet. The overflow field stores the shared P/V bit.
+// Arithmetic sets signed overflow, logical instructions set even parity.
 struct Flags {
     bool zero=false, carry=false, sign=false, overflow=false;
 
@@ -17,6 +18,11 @@ struct Flags {
             overflow = ((a ^ result) & (sub ? (a ^ b) : ~(a ^ b)) & 128) != 0;
         } else {
             result = operation==4 ? a&b : operation==5 ? a^b : a|b;
+            Byte folded=result;
+            folded ^= folded >> 4;
+            folded ^= folded >> 2;
+            folded ^= folded >> 1;
+            overflow = (folded & 1)==0;
         }
         zero = result==0;
         sign = result>=128;
@@ -42,8 +48,8 @@ struct Flags {
         case 0x81: return zero;
         case 0x82: return !carry;
         case 0x83: return carry;
-        case 0x84: return !overflow; // BNV
-        case 0x85: return overflow;  // BV
+        case 0x84: return !overflow; // BNV / BPO
+        case 0x85: return overflow;  // BV / BPE
         case 0x86: return sign;      // BN
         case 0x87: return !sign;     // BP
         default: return false;
