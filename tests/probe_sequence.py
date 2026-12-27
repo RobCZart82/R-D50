@@ -39,6 +39,26 @@ class SequenceTests(unittest.TestCase):
         image[256:256+len(code)] = bytes(code)
         return subprocess.run([PROBE, *options], input=image, capture_output=True, timeout=10)
 
+    def test_table_call_scales_injected_value_without_granting_output(self):
+        # Synthetic arithmetic only. CALLT reads vector 007E, then RET
+        # resumes the caller at 0109. The F800 store must still be rejected.
+        image = bytearray(8192 + 65536 + 524288)
+        image[0:2] = bytes([0, 1])
+        image[0x7e:0x80] = bytes([0, 2])
+        image[0x100:0x10d] = bytes([0x0b, 0xfc, 0, 0xd0, 9, 0xf0, 0xbf, 0xf9,
+                                    0xff, 9, 0xf1, 0, 0xf8])
+        image[0x200:0x209] = bytes([0xba, 233, 5, 0x0a, 0xbb, 3, 5, 0x1b, 0x56])
+        for sample in (0, 4, 121, 255):
+            result = subprocess.run([PROBE, '--f9bf', f'{sample:02x}', '--io-timeline'],
+                                    input=image, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
+            high = (sample * 233 // 3) >> 8
+            self.assertIn(f'data=f800 write={high:02x} stop=unmapped', result.stdout.decode())
+            self.assertEqual(result.stderr.decode().splitlines(), [
+                'IO step=1 PC=0104 read=f9bf accepted',
+                'IO step=8 PC=0109 write=f800 rejected',
+                'IO count=2 truncated=0'])
+
     def test_io_timeline_is_passive(self):
         # Exclude work RAM and internal RAM. Keep high accesses after step 64.
         code = ([9, 0xf0, 0, 0xc0, 9, 0xf1, 0x20, 0xfe] + [0x40]*64 +

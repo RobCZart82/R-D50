@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Execute unsigned byte and word multiply and divide
+
+Added MULU, DIVUW, MULUW and DIVUX. Explicit register numbers stay fixed when RSS moves AX. Capture operands before writing results and preserve flags. Division by zero and overlapping output registers stop as unsupported with no register or PC change. A synthetic CALLT routine scales four injected F9BF values and returns to a rejected F800 store. The test assigns no hardware meaning to this arithmetic.
+
+The product suite failed on the previous core. It now covers every byte product, 65,536 word round trips, all register selectors and banks, both RSS states, high-bit quotients and rejected cases. Thirteen C++ suites, nineteen Python tests and thirty-three CLI cases passed on Linux. Core, call and product tests passed ASan and UBSan with leak checks disabled. Next check which instructions the four local 2.22 traces actually reach. Neither the ROM nor Apple Silicon REAPER was available here.
+
 ## 2026-12-27 — Execute CALLT through the CCW-selected table
 
 Implemented the 32 one-byte CALLT forms. The reset table starts at 0040. CCW.TPF selects 8040 through the current external mapping. Reused the indirect target reader and existing work RAM stack guard. An unavailable external vector stops the instruction before changing SP. Replaced synthetic FF stop markers with the reserved 05 FF form. No D-50 bank wiring is inferred.

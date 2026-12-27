@@ -10,7 +10,7 @@ target_link_libraries(probe PRIVATE rd50_core)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(suite IN ITEMS core alu memory addressing calls bit bank pcm voice event mixer clock)
+    foreach(suite IN ITEMS core alu product memory addressing calls bit bank pcm voice event mixer clock)
         add_executable(${suite}_tests tests/${suite}_tests.cpp)
         target_link_libraries(${suite}_tests PRIVATE rd50_core)
         add_test(NAME ${suite} COMMAND ${suite}_tests)
