@@ -6,9 +6,33 @@
 #include <iomanip>
 #include <string_view>
 
+namespace {
+struct IoTimeline final : d50::Cpu::IoObserver {
+    unsigned step=0, count=0;
+    d50::Word pc=0;
+    bool truncated=false;
+
+    void access(d50::Word address, bool write, bool accepted) override {
+        if (count==1024) {
+            truncated=true;
+            return;
+        }
+        ++count;
+        std::clog << "IO step=" << std::dec << step << " PC=" << std::hex
+                  << std::setfill('0') << std::setw(4) << pc
+                  << (write ? " write=" : " read=") << std::setw(4) << address
+                  << (accepted ? " accepted" : " rejected") << '\n';
+    }
+
+    void finish() const {
+        std::clog << "IO count=" << std::dec << count << " truncated=" << truncated << '\n';
+    }
+};
+}
+
 int main(int argc, char** argv) {
     d50::Bus b;
-    bool compareRam=false;
+    bool compareRam=false, traceIo=false;
     auto ram=d50::Cpu::RamLayout::flat;
     bool forward=false, retryPending=false;
     std::optional<unsigned> retries, polls;
@@ -64,6 +88,9 @@ int main(int argc, char** argv) {
                 std::cout << "Experimental F8 sequence address=" << std::setw(4)
                           << address << " ignored value=" << std::setw(2) << unsigned(value) << '\n';
             };
+        } else if (arg=="--io-timeline") {
+            if (traceIo) return 2;
+            traceIo=true;
         } else if (arg=="--compare-register-ram") {
             if (compareRam || ram!=d50::Cpu::RamLayout::flat) return 2;
             compareRam=true;
@@ -93,7 +120,9 @@ int main(int argc, char** argv) {
         b.f9bfSample=remainingPolls ? d50::Byte{2} : *afterSample;
         phase=Phase::followUpRead;
     };
+    IoTimeline timeline;
     d50::Cpu cpu(b,ram);
+    if (traceIo) cpu.observer=&timeline;
     std::unique_ptr<d50::LayoutComparison> comparison;
     if (compareRam) comparison=std::make_unique<d50::LayoutComparison>(b);
     std::cout << std::hex << std::setfill('0');
@@ -110,6 +139,10 @@ int main(int argc, char** argv) {
         const auto expected=b.expectedForward;
         const auto nextStore=b.nextF8Store;
         const auto mappedResult=comparison ? comparison->step(b) : d50::Status::ran;
+        if (traceIo) {
+            timeline.step=i;
+            timeline.pc=start;
+        }
         auto result=cpu.step(b);
         if (comparison) {
             if (const char* field=comparison->difference(cpu,b,result,mappedResult)) {
@@ -212,10 +245,12 @@ int main(int argc, char** argv) {
             std::cout << " stop=" << (result==d50::Status::unsupported ? "unsupported" :
                  result==d50::Status::unmapped ? "unmapped" : "stack fault")
                       << " steps=" << std::dec << i << '\n';
+            if (traceIo) timeline.finish();
             return result==d50::Status::unsupported ? 0 : 1;
         }
         std::cout << '\n';
     }
+    if (traceIo) timeline.finish();
     std::cerr << "Execution limit reached (65536 steps)\n";
     return 3;
 }

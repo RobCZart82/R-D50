@@ -31,6 +31,53 @@ def injected_samples(log):
 
 
 class SequenceTests(unittest.TestCase):
+    @staticmethod
+    def timeline(code, options):
+        image = bytearray(8192 + 65536 + 524288)
+        image[0:2] = bytes([0, 1])
+        image[256:256+len(code)] = bytes(code)
+        return subprocess.run([PROBE, *options], input=image, capture_output=True, timeout=10)
+
+    def test_io_timeline_is_passive(self):
+        # Exclude work RAM and internal RAM. Keep high accesses after step 64.
+        code = ([9, 0xf0, 0, 0xc0, 9, 0xf1, 0x20, 0xfe] + [0x40]*64 +
+                [9, 0xf0, 0xbf, 0xf9, 9, 0xf1, 0, 0xf8, 9, 0xf0, 0xbf, 0xf9])
+        args = ['--f9bf', 'a6', '--forward-f9bf', '--compare-register-ram']
+        plain = self.timeline(code, args)
+        traced = self.timeline(code, args + ['--io-timeline'])
+        self.assertEqual(plain.returncode, 1)
+        self.assertEqual(traced.returncode, plain.returncode)
+        self.assertEqual(traced.stdout, plain.stdout)
+        self.assertEqual(plain.stderr, b'')
+        self.assertEqual(traced.stderr.decode().splitlines(), [
+            'IO step=66 PC=0148 read=f9bf accepted',
+            'IO step=67 PC=014c write=f800 accepted',
+            'IO step=68 PC=0150 read=f9bf rejected',
+            'IO count=3 truncated=0'])
+        self.assertEqual(self.timeline(code, ['--io-timeline']*2).returncode, 2)
+
+    def test_io_timeline_preserves_transfer_order(self):
+        # One MOVM with three destinations. Only E702 and E703 are enabled.
+        code = [0x65, 2, 0xe7, 0xba, 3, 0x15, 0]
+        result = self.timeline(code, ['--trace-e7', '--io-timeline'])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b'data=e704 write=00', result.stdout)
+        self.assertEqual(result.stderr.decode().splitlines(), [
+            'IO step=2 PC=0105 write=e702 accepted',
+            'IO step=2 PC=0105 write=e703 accepted',
+            'IO step=2 PC=0105 write=e704 rejected',
+            'IO count=3 truncated=0'])
+
+    def test_io_timeline_limit_is_explicit(self):
+        args = ['--trace-e7', '--io-timeline']
+        for n in (0, 1024, 1025):
+            result = self.timeline([9, 0xf1, 2, 0xe7]*n + [0xff], args)
+            self.assertEqual(result.returncode, 0)
+            lines = result.stderr.decode().splitlines()
+            self.assertEqual(len(lines), min(1024, n)+1)
+            self.assertEqual(lines[-1], f'IO count={min(1024, n)} truncated={int(n>1024)}')
+            self.assertIn(f'steps={n}\n'.encode(), result.stdout)
+
     def test_one_pass(self):
         writes = list(enumerate([0, 17, 255, 0, 42]))
         status, log = probe(FORWARD + TRACE, writes + [(0, 99)])

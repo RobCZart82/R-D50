@@ -86,6 +86,10 @@ Use `--f9bf-polls N` with `--after-f9bf` to test 0–8 extra reads independently
 python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --forward-f9bf --trace-f8-sequence --f8-retries 0 --f9bf-polls 1 --after-f9bf 00 --forward-after-f9bf
 ```
 
+### Observe high external data accesses
+
+Append `--io-timeline` to a probe or check.py command. Standard error records the first 1024 external data accesses at E000–FFFF, excluding FE00–FEFF internal RAM. Each line gives the zero-based instruction step, starting PC, direction, address and whether the bus accepted the access. Multiple transfers at the same step remain in bus order. The footer flags truncation. These steps do not measure hardware cycles or audio frames. No payloads appear in the timeline. Keep standard output private because the ordinary diagnostic trace can contain data bytes.
+
 ### Compare the follow-up transfer locally
 
 After building the probe, run `python3 tools/compare_polls.py /path/to/d50.zip`. It loads the archive once and tries both reset modes with zero and one extra poll. This experiment uses bank 4, initial sample 5A, zero write retries and final sample 00. It expects the poll at 0xAE38 and one follow-up write at 0xAE3F.
