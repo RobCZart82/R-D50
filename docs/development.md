@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Short-address and SFR bit operations
+
+Extended prefix 08 using the same bit operations as X and A. Direct SFR operands use the existing latch model and exclude FE/FF. Short SET1, CLR1 and BT retain their compact encodings. Unverified duplicate encodings stay unsupported. The [Renesas tables and decoder](sources.md) informed operand lengths and operation selection. This does not model port pin behavior.
+
+The new coverage failed on the previous core. It now checks 786,432 combinations including unsupported forms, both memory spaces, carry inputs and address boundaries. A synthetic CLI test routes a sample bit through A, carry and RAM to BTCLR. Six C++ test programs, twelve Python unit tests, sixteen CLI cases and the bit suite under UBSan passed. No 2.22 ROM or Apple Silicon run was available. Next run the local poll comparison when possible and check the remaining processor status bit forms against device documentation.
+
 ## 2026-12-27 — Carry and X/A bit instructions
 
 Implemented CLR1, SET1 and NOT1 on CY plus the 03 register bit operations for the existing RSS=0 model. MOV1, AND1, OR1 and XOR1 transfer or combine bits with carry. BFSET and BTCLR test the original bit and wait for a complete displacement before changing it. The [78K/III references](sources.md) document encodings and flag effects. No changes were made to peripheral responses.
