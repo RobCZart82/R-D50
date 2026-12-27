@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Processor status bit instructions
+
+Added prefix 02 for CY, P/V, UF, AC, Z, S and IE using the shared bit operation handler. CY can now serve as both operands. An unknown AC can be overwritten but cannot drive a branch. IE still only updates a latch. SUB, bank selection and reserved positions remain unsupported. See the [PSW references](sources.md).
+
+The new test failed on the previous core. It now covers all 256 mode bytes, both bit and carry inputs, unknown AC and missing branch displacements. Six C++ test programs, twelve Python tests, sixteen CLI cases and the bit suite under UBSan passed. No 2.22 archive or Apple Silicon host was available. Next exercise the flag path in the polling probe and verify more instruction forms.
+
 ## 2026-12-27 — Short-address and SFR bit operations
 
 Extended prefix 08 using the same bit operations as X and A. Direct SFR operands use the existing latch model and exclude FE/FF. Short SET1, CLR1 and BT retain their compact encodings. Unverified duplicate encodings stay unsupported. The [Renesas tables and decoder](sources.md) informed operand lengths and operation selection. This does not model port pin behavior.
