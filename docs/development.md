@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Guard the follow-up transfer to F800
+
+Added an optional one-shot sink for the matching absolute store after a clear bit 1 and a fall-through BT A.1. The experiment is based on the previous 2.22 traces and the [78K/III decoder](sources.md). It never restarts the five-write sequence. The new tests cover all 256 sample values and adjacent instructions. An indirect read incorrectly armed the sink in the initial implementation. The regression now requires an absolute read. Five C++ programs, eight Python unit tests and ten CLI cases passed, including a CLI rerun under UBSan. No local ROM or Apple Silicon host was available to confirm the instruction pattern at 0xAE3F. Next test bounded polling when bit 1 stays set.
+
 ## 2026-12-27 — Probe the next status bit
 
 Added an optional single read after the final zero status. Synthetic tests verify exhaustion and that a matching write still stops. Six CTest suites and eight Python tests passed on Apple Silicon. With one retry, bank 4 and initial sample 5A, all 256 follow-up bytes in both 2.22 reset modes matched bit 1. Set led to another read at 0xAE38, clear to an attempted write of that byte at 0xAE3F to 0xF800. Next trace one matching transfer. This does not identify the device or establish timing.

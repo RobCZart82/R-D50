@@ -103,6 +103,46 @@ class SequenceTests(unittest.TestCase):
             self.assertIn(stop + ' stop=unmapped', log)
             self.assertEqual(log.count('Injected F9BF read'), 3)
 
+    def test_forward_after_status(self):
+        opts = FORWARD + TRACE + ['--f8-retries', '0', '--forward-after-f9bf']
+        stores = [(i, 0) for i in range(5)]
+        read = [9, 0xf0, 0xbf, 0xf9]
+        write = [9, 0xf1, 0, 0xf8]
+        branch = [3, 0xb9, 4]  # BT A.1 skips the first store when set.
+        for byte in range(256):
+            value = f'{byte:02x}'
+            args = opts + ['--after-f9bf', value]
+            status, log = probe(args, stores, read * 2 + branch + write * 2)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('F800 follow-up'), 0 if byte & 2 else 1)
+            self.assertIn(f'data=f800 write={value} stop=unmapped', log)
+            self.assertEqual(log.count('F8 sequence'), 5)
+        self.assertEqual(probe(opts, stores)[0], 2)
+
+    def test_follow_up_must_be_adjacent(self):
+        args = FORWARD + TRACE + ['--f8-retries', '0', '--after-f9bf', '00',
+                                  '--forward-after-f9bf']
+        read = [9, 0xf0, 0xbf, 0xf9]
+        write = [9, 0xf1, 0, 0xf8]
+        branch = [3, 0xb9, 4]
+        for tail in [write, [3, 0xb8, 4] + write, branch + [0xb9, 0] + write,
+                     branch + [9, 0xf1, 1, 0xf8], branch + read]:
+            status, log = probe(args, [(i, 0) for i in range(5)], read * 2 + tail)
+            self.assertEqual(status, 1)
+            self.assertNotIn('F800 follow-up', log)
+            self.assertIn('stop=unmapped', log)
+
+    def test_indirect_read_cannot_arm_follow_up(self):
+        opts = FORWARD + TRACE + ['--f8-retries', '0', '--after-f9bf', '04',
+                                  '--forward-after-f9bf']
+        read = [9, 0xf0, 0xbf, 0xf9]
+        indirect = [0x67, 0xbf, 0xf9, 0x5d]  # MOVW HL,#F9BF then MOV A,[HL]
+        tail = read + indirect + [3, 0xb9, 4, 9, 0xf1, 0, 0xf8] + read
+        status, log = probe(opts, [(i, 0) for i in range(5)], tail)
+        self.assertEqual(status, 1)
+        self.assertNotIn('F800 follow-up', log)
+        self.assertIn('data=f800 write=04 stop=unmapped', log)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])

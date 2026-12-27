@@ -58,6 +58,8 @@ Append `--second-f9bf 5a` to the sequence command to supply one more test byte a
 
 Alternatively, use `--f8-retries 1` instead of `--second-f9bf`. The probe supplies 01 after each complete five-write pass for the requested number of retries (0–8), then 00. Only consuming 01 enables another pass. Add `--after-f9bf 02` to supply one further byte after the firmware consumes 00. Further reads and writes remain unmapped. These values and limits are experimental.
 
+To trace one later transfer, append `--f8-retries 0 --after-f9bf 00 --forward-after-f9bf` to the sequence command. This requires an absolute read of 0xF9BF with bit 1 clear, a BT A.1 that falls through and an immediate absolute store of the same byte to 0xF800. The probe logs and discards that store once. It does not reopen the five-write sequence.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.

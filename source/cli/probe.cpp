@@ -10,7 +10,9 @@ int main(int argc, char** argv) {
     bool forward=false, retryPending=false;
     std::optional<unsigned> retries;
     std::optional<d50::Byte> secondSample, afterSample;
-    bool finalPending=false;
+    bool forwardAfter=false;
+    enum class Phase { idle, finalStatus, followUpRead, bitTest, followUpStore };
+    Phase phase=Phase::idle;
     auto read = [](auto& block) {
         return bool(std::cin.read(reinterpret_cast<char*>(block.data()), block.size()));
     };
@@ -44,6 +46,8 @@ int main(int argc, char** argv) {
             retries=count[0]-'0';
         } else if (arg=="--forward-f9bf") {
             forward=true;
+        } else if (arg=="--forward-after-f9bf") {
+            forwardAfter=true;
         } else if (arg=="--trace-f8-sequence") {
             b.tracePostForward = [](std::uint16_t address, d50::Byte value) {
                 std::cout << "Experimental F8 sequence address=" << std::setw(4)
@@ -58,6 +62,7 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
+    if (forwardAfter && !afterSample) return 2;
     if (afterSample && !retries) return 2;
     if (retries && (secondSample || !b.tracePostForward)) return 2;
     if (secondSample && !b.tracePostForward) return 2;
@@ -68,23 +73,54 @@ int main(int argc, char** argv) {
     for (unsigned i=0;i<65536;++i) {
         const auto start = cpu.pc, stack = cpu.sp;
         const auto sample=b.f9bfSample;
+        const bool followUpStore=phase==Phase::followUpStore;
         const auto expected=b.expectedForward;
         const auto nextStore=b.nextF8Store;
         auto result=cpu.step(b);
         if (expected && !b.expectedForward) {
-            std::cout << "Experimental ignored F800 transfer PC=" << std::setw(4)
+            std::cout << (followUpStore ?
+                          "Experimental ignored F800 follow-up PC=" :
+                          "Experimental ignored F800 transfer PC=") << std::setw(4)
                       << start << " value=" << std::setw(2) << unsigned(*expected) << '\n';
-            if (b.tracePostForward && result==d50::Status::ran) b.nextF8Store=0xf800;
+            if (!followUpStore && b.tracePostForward && result==d50::Status::ran) b.nextF8Store=0xf800;
         }
         b.expectedForward.reset();
-        if (forward && sample && !b.f9bfSample) {
+        const bool consumed=sample && !b.f9bfSample;
+        if (forward && consumed) {
             b.expectedForward=sample;
             forward=false;
         }
-        const bool consumed=sample && !b.f9bfSample;
-        if (finalPending && consumed && result==d50::Status::ran) {
-            b.f9bfSample=afterSample;
-            finalPending=false;
+        // Keep the experiment in the probe. Only the absolute read, BT A.1
+        // and matching absolute store may use the follow-up transfer.
+        if (result==d50::Status::ran) {
+            switch (phase) {
+            case Phase::finalStatus:
+                if (consumed) {
+                    b.f9bfSample=afterSample;
+                    phase=Phase::followUpRead;
+                }
+                break;
+            case Phase::followUpRead:
+                if (consumed) {
+                    const bool absolute=b.read(start)==0x09 && b.read(d50::Word(start+1))==0xf0;
+                    phase=absolute && forwardAfter && !(*sample & 2) ? Phase::bitTest : Phase::idle;
+                }
+                break;
+            case Phase::bitTest:
+                phase=Phase::idle;
+                if (b.read(start)==0x03 && b.read(d50::Word(start+1))==0xb9 &&
+                    cpu.pc==d50::Word(start+3) && b.read(cpu.pc)==0x09 &&
+                    b.read(d50::Word(cpu.pc+1))==0xf1) {
+                    b.expectedForward=afterSample;
+                    phase=Phase::followUpStore;
+                }
+                break;
+            case Phase::followUpStore:
+                phase=Phase::idle;
+                break;
+            case Phase::idle:
+                break;
+            }
         }
         // A retry starts only after the firmware consumes the simulated status.
         if (retryPending && consumed && result==d50::Status::ran) {
@@ -97,7 +133,7 @@ int main(int argc, char** argv) {
                 b.f9bfSample=retryPending ? 1 : 0;
                 if (retryPending) --*retries;
                 else {
-                    finalPending=afterSample.has_value();
+                    if (afterSample) phase=Phase::finalStatus;
                     retries.reset();
                 }
             } else if (secondSample) {
