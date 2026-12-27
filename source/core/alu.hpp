@@ -29,6 +29,20 @@ struct Flags {
         return operation==7 ? a : result; // CMP preserves destination
     }
 
+    enum class WordOp { add, sub, compare };
+
+    std::uint16_t applyWord(WordOp op, std::uint16_t lhs, std::uint16_t rhs) {
+        const bool sub=op!=WordOp::add;
+        const std::int32_t wide=sub ? std::int32_t(lhs)-rhs : std::int32_t(lhs)+rhs;
+        const auto result=std::uint16_t(wide);
+        carry=wide<0 || wide>0xffff;
+        zero=result==0;
+        sign=(result & 0x8000)!=0;
+        const bool differentSigns=((lhs ^ rhs) & 0x8000)!=0;
+        overflow=(differentSigns==sub) && (sign!=bool(lhs & 0x8000));
+        return op==WordOp::compare ? lhs : result;
+    }
+
     bool comparisonBranch(Byte mode) const {
         const bool less=sign!=overflow;
         switch (mode) {

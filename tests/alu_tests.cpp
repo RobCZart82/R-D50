@@ -96,6 +96,8 @@ int main() {
             auto expected=c.registers;
             c.flags={false,true,false,true};
             if (base==0x88 && (arg & 8)) {
+                // Valid word operations are exercised for every pair below.
+                if (!(arg & 16) && (op==0 || op==2 || op==7)) continue;
                 CHECK(c.step(b)==Status::unsupported && c.pc==0x200);
                 CHECK(c.registers==expected && c.flags.carry && c.flags.overflow);
                 continue;
@@ -179,5 +181,60 @@ int main() {
     for (Byte mode : {0xf7,0xfe,0xff}) {
         CHECK(b.write(0xdfff,mode));
         CHECK(c.step(b)==Status::unsupported && c.pc==0xdffe);
+    }
+
+    // Compare every left operand against boundary values using widened integers.
+    constexpr Byte wordOps[]={0x88,0x8a,0x8f};
+    constexpr unsigned srcPairs[]={0,8,2,10,4,12,6,14};
+    for (unsigned op=0; op<3; ++op) {
+        for (int lhs=0; lhs<=65535; ++lhs) {
+            for (int rhs : {0,1,0x7fff,0x8000,0x8001,0xffff}) {
+                const auto signedWord=[](int x){return x<32768 ? x : x-65536;};
+                const int raw=lhs+(op ? -rhs : rhs);
+                const int wide=signedWord(lhs)+(op ? -signedWord(rhs) : signedWord(rhs));
+                c.pc=0x600;
+                c.setPair(0,Word(lhs));
+                b.internal[0x600]=Byte(0x2d+op);
+                b.internal[0x601]=Byte(rhs);
+                b.internal[0x602]=Byte(rhs>>8);
+                CHECK(c.step(b)==Status::ran && c.pc==0x603);
+                CHECK(c.pair(0)==Word(op==2 ? lhs : raw));
+                CHECK(c.flags.zero==(Word(raw)==0) && c.flags.sign==(Word(raw)>=32768));
+                CHECK(c.flags.carry==(raw<0 || raw>65535));
+                CHECK(c.flags.overflow==(wide < -32768 || wide > 32767));
+            }
+        }
+        for (unsigned dst=0; dst<16; dst+=2) for (unsigned src=0; src<8; ++src) {
+            for (unsigned i=0; i<16; i+=2) c.setPair(i,Word(0x2011+i*1027));
+            const Word lhs=c.pair(dst), rhs=c.pair(srcPairs[src]);
+            auto expected=c.registers;
+            const Word result=op==2 ? lhs : Word(op ? lhs-rhs : lhs+rhs);
+            expected[dst]=Byte(result);
+            expected[dst+1]=Byte(result>>8);
+            c.pc=0x600;
+            b.internal[0x600]=wordOps[op];
+            b.internal[0x601]=Byte((dst<<4) | 8 | src);
+            CHECK(c.step(b)==Status::ran && c.pc==0x602 && c.registers==expected);
+            CHECK(c.flags.zero==(Word(op ? lhs-rhs : lhs+rhs)==0));
+        }
+        for (Byte addr : {0x1e,0x20,0xfe}) {
+            c.pc=0x600;
+            c.setPair(0,0x8000);
+            c.shortByte(addr)=1;
+            c.shortByte(addr+1)=0;
+            b.internal[0x600]=Byte(0x1d+op);
+            b.internal[0x601]=addr;
+            CHECK(c.step(b)==Status::ran && c.pc==0x602);
+            CHECK(c.pair(0)==(op==0 ? 0x8001 : op==1 ? 0x7fff : 0x8000));
+            CHECK(c.flags.overflow==(op!=0));
+            CHECK(c.shortByte(addr)==1 && c.shortByte(addr+1)==0);
+        }
+        c.pc=0x600;
+        b.internal[0x601]=0xff;
+        CHECK(c.step(b)==Status::unsupported && c.pc==0x600);
+        c.pc=0xdffe;
+        c.setPair(0,0x8000);
+        CHECK(b.write(c.pc,Byte(0x2d+op)));
+        CHECK(c.step(b)==Status::unmapped && c.pc==0xdffe && c.pair(0)==0x8000);
     }
 }

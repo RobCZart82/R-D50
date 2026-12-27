@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — 16-bit arithmetic and comparison
+
+Implemented ADDW, SUBW and CMPW with immediate, aligned short-address and register-pair operands. The [78K/III decoder and Renesas Appendix A](sources.md) give the layouts and affected flags. AC remains unmodeled. Five C++ test programs, eight Python unit tests, two CLI cases and the ALU suite under UBSan passed. Coverage includes 1,179,648 immediate operations, all source/destination pair combinations and truncated instructions. No local 2.22 ROM or Apple Silicon host was available. Next check auxiliary carry and the remaining short-address arithmetic forms.
+
 ## 2026-12-27 — Correct the shared parity and overflow bit
 
 AND, XOR and OR now set P/V from even parity while preserving carry. The [Renesas tables](sources.md) in Appendix A identify the logical operations and BPE/BPO aliases. The regression test failed before the fix and passed afterward across 393,216 logical cases. A short program also verifies arithmetic replacing parity before the next branch. Five C++ test programs, eight Python unit tests and two CLI cases passed. Next extend arithmetic to word operands.
