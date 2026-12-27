@@ -2,6 +2,14 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Probe the next status bit
+
+Added an optional single read after the final zero status. Synthetic tests verify exhaustion and that a matching write still stops. Six CTest suites and eight Python tests passed on Apple Silicon. With one retry, bank 4 and initial sample 5A, all 256 follow-up bytes in both 2.22 reset modes matched bit 1. Set led to another read at 0xAE38, clear to an attempted write of that byte at 0xAE3F to 0xF800. Next trace one matching transfer. This does not identify the device or establish timing.
+
+## 2026-12-27 — Bounded F8 retry experiment
+
+Added opt-in ordered F800–F804 retries with a one-shot F9BF status after each pass. Synthetic CLI tests cover all nine bounds, invalid options and premature reads and writes. Six CTest suites and eight Python tests passed. Local 2.22 runs with zero, one and four retries reached 0xAE38 after 6,853, 7,125 and 7,941 instructions in both reset modes. Each observed retry added 272 instructions. The default bus remains unchanged. Next vary the following read independently.
+
 ## 2026-12-27 — Register bit branches in the 2.22 probe
 
 Implemented BF and BT on X and A for the current RSS=0 model from the [78K/III decoder](sources.md). The regression failed before implementation. Checked 16,384 combinations of bit, register, value, condition and displacement limit plus truncated instructions. A synthetic CLI test links the second read to a branch. Six CTest suites including five CLI cases, eight Python unit tests and the addressing suite under UBSan passed on Apple Silicon.
