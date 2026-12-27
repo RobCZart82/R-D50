@@ -240,4 +240,68 @@ int main() {
         CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==start);
     }
     CHECK(cpu.registers==prior && unchanged());
+
+    // Exercise every 0A encoding in both register sets, including the B-indexed
+    // load. Use different indices so a swapped selector cannot pass.
+    for (bool alt : {false,true}) {
+        cpu.registers.select(3);
+        cpu.alternate=alt;
+        for (unsigned mode=0; mode<256; ++mode) {
+            cpu.registers.fill(0x55);
+            cpu.setPair(Cpu::DE,0x101);
+            cpu.setPair(Cpu::HL,0x203);
+            cpu.registers[alt ? 5 : 1]=0x82;
+            cpu.registers[alt ? 7 : 3]=0xf4;
+            constexpr unsigned offsets[]={0x101,0x82,0x203,0xf4};
+            const unsigned offset=offsets[(mode>>4)&3];
+            bus.work.fill(0);
+            bus.work[offset]=0x0f;
+            auto expectedRam=bus.work;
+            auto expectedRegisters=cpu.registers;
+            cpu.flags={false,true,true,false,true};
+            auto expectedFlags=cpu.flags;
+            const bool dstMem=mode>=128;
+            const unsigned op=mode&15;
+            const bool legal=!(mode&0x40) && (op==0 || (op==4 && !dstMem) || op>=8);
+            if (legal) {
+                auto& a=expectedRegisters[alt ? 5 : 1];
+                auto& mem=expectedRam[offset];
+                auto& dst=dstMem ? mem : a;
+                auto& src=dstMem ? a : mem;
+                if (op==0) dst=src;
+                else if (op==4) std::swap(a,mem);
+                else dst=expectedFlags.apply(Byte(op-8),dst,src);
+            }
+            CHECK(run({0x0a,Byte(mode),0,0xc0})==(legal ? Status::ran : Status::unsupported));
+            CHECK(cpu.pc==(legal ? 0x104 : 0x100));
+            CHECK(cpu.registers==expectedRegisters && bus.work==expectedRam);
+            CHECK(cpu.flags.zero==expectedFlags.zero && cpu.flags.carry==expectedFlags.carry);
+            CHECK(cpu.flags.sign==expectedFlags.sign && cpu.flags.overflow==expectedFlags.overflow);
+            CHECK(cpu.flags.auxiliaryCarry==expectedFlags.auxiliaryCarry);
+        }
+    }
+
+    // Wrap into read-only memory. CMP must not write, and a rejected
+    // read-modify-write must not commit the accumulator or flags.
+    cpu.counterB()=2;
+    cpu.accumulator()=1;
+    bus.internal[0]=0xff;
+    CHECK(run({0x0a,0xbf,0xfe,0xff})==Status::ran && cpu.pc==0x104);
+    CHECK(!cpu.flags.carry && cpu.flags.sign && !cpu.flags.zero && !cpu.attemptedWrite);
+    cpu.flags={false,true,true,false,true};
+    for (Byte mode : {0x34,0xb8}) {
+        CHECK(run({0x0a,mode,0xfe,0xff})==Status::unmapped && cpu.pc==0x100);
+        CHECK(cpu.unmappedData==0 && cpu.attemptedWrite==(mode==0x34 ? 1 : 0));
+        CHECK(cpu.accumulator()==1 && bus.internal[0]==0xff && unchanged());
+    }
+    CHECK(run({0x0a,0x30,0xfe,0xff})==Status::ran && cpu.accumulator()==0xff);
+    CHECK(run({0x0a,0x30,0xfe,0xf7})==Status::unmapped && cpu.unmappedData==0xf800);
+    CHECK(!cpu.attemptedWrite && cpu.accumulator()==0xff && cpu.pc==0x100);
+    for (Word start : {0xdffd,0xdffe,0xdfff}) {
+        cpu.pc=start;
+        CHECK(bus.write(start,0x0a));
+        if (start<0xdfff) CHECK(bus.write(start+1,0x30));
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==start && !cpu.unmappedData);
+        CHECK(cpu.accumulator()==0xff && unchanged());
+    }
 }

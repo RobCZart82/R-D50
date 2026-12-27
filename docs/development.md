@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Execute 78312 indexed byte operations
+
+Implemented 0A byte loads, stores, exchange and arithmetic or logical operations for DE, A, HL and B using the [indexed addressing references](sources.md). This includes mode 30 observed at AE9C in the earlier Mac experiment. The index uses the selected bank and active register set. CMP never writes. A failed write leaves flags and the accumulator unchanged. The 78312 word variants remain unsupported.
+
+The previous decoder failed the new regression. Both register sets now pass all 256 mode values, plus wraparound, read-only, unmapped and truncated cases. Seven C++ suites, twelve Python tests, twenty-three synthetic CLI cases and the addressing suite under UBSan passed on Linux. No local 2.22 archive was available. Next isolate the AE92 write after the observed AE38 and AE3F sequence and test it separately from default execution.
+
 ## 2026-12-27 — Compare register RAM layouts instruction by instruction
 
 Added --compare-register-ram. A private second CPU and bus execute the register-mapped path with the same diagnostic inputs as the flat probe. The first difference reports the step, instruction PC and category without data bytes. The flat trace and return code continue unchanged. This compares CPU state and input consumption, not the underlying memory arrays or hardware timing.
