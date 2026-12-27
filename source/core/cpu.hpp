@@ -56,6 +56,11 @@ struct Cpu {
         return Status::ran;
     }
 
+    void relativeBranch(unsigned length, Byte displacement, bool taken) {
+        pc += length;
+        if (taken) pc += displacement < 128 ? displacement : int(displacement)-256;
+    }
+
     Status step(Bus& b) {
         unmappedData.reset();
         attemptedWrite.reset();
@@ -205,14 +210,20 @@ struct Cpu {
             pc+=3;
             return Status::ran;
         }
-        if (*op==0x14 || *op==0x32 || *op==0x33 || (*op & 0xfc)==0x80) {
+        if ((*op & 0xf8)==0x70) { // BT saddr.bit,disp8
+            auto addr=b.read(Word(pc+1));
+            auto disp=b.read(Word(pc+2));
+            if (!addr || !disp) return Status::unmapped;
+            relativeBranch(3,*disp,(shortByte(*addr) & (1u << (*op & 7))) != 0);
+            return Status::ran;
+        }
+        if (*op==0x14 || *op==0x32 || *op==0x33 || (*op & 0xf8)==0x80) {
             auto disp = b.read(pc+1);
             if (!disp) return Status::unmapped;
             bool taken = *op==0x14 || flags.branch(*op);
             if (*op==0x32 || *op==0x33)
                 taken = --registers[*op & 3] != 0; // RSS=0, flags unaffected
-            pc += 2;
-            if (taken) pc += *disp < 128 ? *disp : int(*disp)-256;
+            relativeBranch(2,*disp,taken);
             return Status::ran;
         }
         if ((*op & 0xf8)==0x68 || (*op & 0xf8)==0xa8) {

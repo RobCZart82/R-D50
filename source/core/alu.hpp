@@ -29,6 +29,10 @@ struct Flags {
         case 0x81: return zero;
         case 0x82: return !carry;
         case 0x83: return carry;
+        case 0x84: return !overflow; // BNV
+        case 0x85: return overflow;  // BV
+        case 0x86: return sign;      // BN
+        case 0x87: return !sign;     // BP
         default: return false;
         }
     }
