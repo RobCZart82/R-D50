@@ -82,6 +82,8 @@ After building the probe, run `python3 tools/compare_polls.py /path/to/d50.zip`.
 
 The summary shows the first observed high-address I/O after that transfer (an E7 trace write or unmapped data access at 0xE000 or above), then the stop record. It omits data bytes. The comparison checks the first observed write, stop details and step counts after subtracting two instructions per extra poll. Exit 0 means the observations agree, even if execution stopped on an unsupported instruction. Exit 1 indicates a mismatch or unconfirmed transfer. Exit 2 indicates an incomplete comparison. This does not verify boot or audio.
 
+Run `python3 tools/compare_polls.py /path/to/d50.zip --compare-register-ram` to check the register-mapped layout alongside the flat CPU on each of the four paths. This also works with `--ae92-writes N`. Each summary reports either `ram=matched` through the stop or the first difference with its zero-based step, instruction PC and category. Those step numbers include extra polls. The flat trace continues after a difference. Even a temporary difference gives exit 1. A missing or malformed comparison gives exit 2. A match does not establish which layout the hardware uses.
+
 ### Optional AE92 write experiment
 
 Run the comparison without extra options first. If all four paths reach the F800 write at AE92, try one write before increasing the limit.

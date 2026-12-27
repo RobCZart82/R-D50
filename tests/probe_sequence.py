@@ -264,6 +264,23 @@ class SequenceTests(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 self.assertFalse(compare(image, PROBE))
 
+    def test_compare_layouts_despite_identical_stops(self):
+        # A temporary write into inactive RB7 is undone before the stop.
+        image = self.poll_image([0x3a, 0x81, 0x73, 0x3a, 0x81, 0, 9, 0xf0, 1, 0xf8])
+        log = StringIO()
+        with redirect_stdout(log):
+            self.assertTrue(compare(image, PROBE))
+        self.assertNotIn('ram=', log.getvalue())
+        log = StringIO()
+        with redirect_stdout(log):
+            self.assertFalse(compare(image, PROBE, compare_ram=True))
+        summary = log.getvalue()
+        self.assertEqual(summary.count('PC=ae43 field=registers'), 4)
+        self.assertEqual(summary.count('ram=difference step=12 '), 2)
+        self.assertEqual(summary.count('ram=difference step=14 '), 2)
+        self.assertEqual(summary.count('data=f801 read stop=unmapped'), 4)
+        self.assertNotIn('value=', summary)
+
     def test_ae92_budget_and_indexed_read(self):
         # Branch to the store. Read via B at AE9C and repeat with a new A.
         image = self.poll_image([0x2c, 0x92, 0xae])
@@ -276,8 +293,9 @@ class SequenceTests(unittest.TestCase):
         for budget in (0, 1, 2, 127):
             log = StringIO()
             with redirect_stdout(log):
-                self.assertTrue(compare(image, PROBE, ae92_writes=budget))
+                self.assertTrue(compare(image, PROBE, ae92_writes=budget, compare_ram=True))
             summary = log.getvalue()
+            self.assertEqual(summary.count('ram=matched'), 4)
             self.assertEqual(summary.count('first_io=f800 write'), 4)
             self.assertEqual(summary.count('PC=ae92'), 4)
             for polls in (0, 1):
