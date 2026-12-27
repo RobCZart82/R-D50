@@ -46,14 +46,21 @@ struct Cpu {
 
     // FE00..FEFF is the current flat internal RAM model. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
-    std::optional<Byte> load(Bus& b, Word address) const {
+    std::optional<Byte> load(Bus& b, Word address) {
         if ((address >> 8)==0xfe) return shortRam[Byte(address)];
-        return b.readData(address);
+        const auto value=b.readData(address);
+        if (!value) unmappedData=address;
+        return value;
     }
     bool store(Bus& b, Word address, Byte value) {
-        if ((address >> 8)!=0xfe) return b.write(address,value);
-        shortRam[Byte(address)] = value;
-        return true;
+        if ((address >> 8)==0xfe) {
+            shortRam[Byte(address)]=value;
+            return true;
+        }
+        if (b.write(address,value)) return true;
+        unmappedData=address;
+        attemptedWrite=value;
+        return false;
     }
 
     // NEC 78312A manual 10.6.15. One instruction per step, in bus order.
@@ -270,9 +277,9 @@ struct Cpu {
                 // Resolve both bytes before touching the return stack.
                 const Word highAddress=Word(target+1);
                 const auto low=load(b,target);
-                if (!low) { unmappedData=target; return Status::unmapped; }
+                if (!low) return Status::unmapped;
                 const auto high=load(b,highAddress);
-                if (!high) { unmappedData=highAddress; return Status::unmapped; }
+                if (!high) return Status::unmapped;
                 target=Word(*low | (*high << 8));
             }
             if (*mode & 0x10) return call(b,target,Word(pc+2));
@@ -421,11 +428,9 @@ struct Cpu {
                 Word target=*hi | (*upper<<8);
                 if (*lo==0xf0) {
                     auto data=load(b,target);
-                    if (!data) { unmappedData=target; return Status::unmapped; }
+                    if (!data) return Status::unmapped;
                     registers[1]=*data;
                 } else if (!store(b,target,registers[1])) {
-                    attemptedWrite=registers[1];
-                    unmappedData=target;
                     return Status::unmapped;
                 }
                 ++next;

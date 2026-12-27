@@ -43,7 +43,9 @@ int main() {
     c.pc=0; bus.internal[1]=0; c.registers[2]=2; c.setPair(Cpu::DE,0xdfff);
     CHECK(c.step(bus)==Status::unmapped && c.pc==0 && c.registers[2]==1);
     CHECK(c.pair(Cpu::DE)==0xe000 && bus.work.back()==0x5a);
+    CHECK(c.unmappedData==0xe000 && c.attemptedWrite==0x5a);
     bus.internal[1]=1; CHECK(c.step(bus)==Status::unsupported && c.pc==0);
+    CHECK(!c.unmappedData && !c.attemptedWrite);
     bus.internal[0]=0x5d; c.setPair(Cpu::HL,0xfe01);
     CHECK(c.step(bus)==Status::ran && c.registers[1]==7 && c.pair(Cpu::HL)==0xfe01);
     bus.internal[1]=0x53;
@@ -71,4 +73,47 @@ int main() {
     CHECK(c.step(bus)==Status::ran && c.pair(Cpu::DE)==0);
     CHECK(c.step(bus)==Status::ran && c.pair(Cpu::DE)==0xffff);
     CHECK(c.flags.zero && c.flags.carry);
+
+    // MOVBK stops at the failing byte. Source faults precede destination faults.
+    c.pc=0;
+    bus.internal[0]=0x15;
+    bus.internal[1]=0x20;
+    c.registers[2]=2;
+    c.setPair(Cpu::HL,0xdfff);
+    c.setPair(Cpu::DE,0xc000);
+    bus.work.back()=0x9b;
+    CHECK(c.step(bus)==Status::unmapped && c.pc==0);
+    CHECK(c.unmappedData==0xe000 && !c.attemptedWrite);
+    CHECK(bus.work[0]==0x9b && c.pair(Cpu::DE)==0xc001 && c.registers[2]==1);
+    c.setPair(Cpu::DE,0xf800);
+    CHECK(c.step(bus)==Status::unmapped && c.unmappedData==0xe000 && !c.attemptedWrite);
+    c.setPair(Cpu::HL,0xc000);
+    CHECK(c.step(bus)==Status::unmapped && c.unmappedData==0xf800 && c.attemptedWrite==0x9b);
+    CHECK(c.pair(Cpu::HL)==0xc000 && c.pair(Cpu::DE)==0xf800 && c.registers[2]==1);
+    c.setPair(Cpu::DE,0xc001);
+    CHECK(c.step(bus)==Status::ran && !c.unmappedData && !c.attemptedWrite);
+    CHECK(bus.work[1]==0x9b && c.registers[2]==0);
+
+    // No implicit pointer update on a rejected indirect transfer.
+    for (Byte op : {0x50,0x51,0x52,0x53,0x54,0x55,0x58,0x59,0x5a,0x5b,0x5c,0x5d}) {
+        c.pc=0;
+        bus.internal[0]=op;
+        c.registers[1]=0;
+        c.setPair(Cpu::DE,0xf800);
+        c.setPair(Cpu::HL,0xf9bf);
+        const auto before=c.registers;
+        CHECK(c.step(bus)==Status::unmapped && c.pc==0 && c.registers==before);
+        CHECK(c.unmappedData==((op & 1) ? 0xf9bf : 0xf800));
+        CHECK((op & 8) ? !c.attemptedWrite : c.attemptedWrite==0);
+    }
+    // Indexed stores must report the effective address, including wraparound.
+    bus.internal[0]=0x0a;
+    bus.internal[1]=0x90;
+    bus.internal[2]=0xff;
+    bus.internal[3]=0xff;
+    c.registers[1]=1;
+    CHECK(c.step(bus)==Status::unmapped && c.unmappedData==0 && c.attemptedWrite==1);
+    c.pc=0xdfff;
+    bus.work.back()=0x0a;
+    CHECK(c.step(bus)==Status::unmapped && !c.unmappedData && !c.attemptedWrite);
 }

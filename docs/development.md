@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Report the failing data access across addressing modes
+
+Moved data fault recording into the CPU load and store helpers. Indirect, indexed and block transfers now identify the failing address, direction and attempted write byte. Instruction fetch failures remain separate. A partial block retains completed bytes and reports the first failing transfer. The memory and CLI regressions failed before the fix, including an indirect access after a synthetic F800 follow-up. Five C++ programs, eight Python unit tests and fourteen CLI cases passed. The memory and CLI suites also passed under UBSan. No device responses changed. Next compare the zero-poll and one-poll stop points across both reset modes without exposing ROM contents.
+
 ## 2026-12-27 — Bound the F9BF read loop separately from F8 retries
 
 The optional poll experiment supplies 02 before the chosen follow-up sample. Each additional read requires BT A.1 to return to the same absolute read. A different target or instruction ends the experiment. The final sample cannot renew its own budget. This is a hypothesis from the earlier 2.22 bit 1 trials. Neither the number of polls nor the byte 02 is a hardware specification.
