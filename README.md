@@ -98,6 +98,12 @@ The summary shows the first observed high-address I/O after that transfer (an E7
 
 Run `python3 tools/compare_polls.py /path/to/d50.zip --compare-register-ram` to check the register-mapped layout alongside the flat CPU on each of the four paths. This also works with `--ae92-writes N`. Each summary reports either `ram=matched` through the stop or the first difference with its zero-based step, instruction PC and category. Those step numbers include extra polls. The flat trace continues after a difference. Even a temporary difference gives exit 1. A missing or malformed comparison gives exit 2. A match does not establish which layout the hardware uses.
 
+### Compare the order of external accesses
+
+Run `python3 tools/compare_polls.py /path/to/d50.zip --compare-io`. The first path with a confirmed transfer supplies the baseline. The tool removes only the extra AE38 read and its two-step delay after checking the sequence through AE3F. It compares all remaining accesses in order, including ones before the poll. The summary shows the normalized event count and the first difference as zero-based index and step/PC/direction/address/result. It cannot detect payload-only changes in this timeline.
+
+Combine with `--compare-register-ram` and optionally `--ae92-writes N`. With two or more accepted AE92 writes, `ae92_gap_steps` gives the minimum and maximum instruction spacing. Exit 1 indicates a mismatch or unconfirmed transfer. Exit 2 indicates incomplete evidence, including truncated or malformed timelines. Rebuild the probe before using this option.
+
 ### Optional AE92 write experiment
 
 Run the comparison without extra options first. If all four paths reach the F800 write at AE92, try one write before increasing the limit.
