@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Render bounded PCM regions with fractional playback and looping
+
+Added an isolated mono PCM voice with explicit word ranges, an optional loop start, variable rate and linear interpolation. Its fixed-point position carries fractional overshoot across loop and block boundaries. Release completes the current pass, stop silences playback and invalid starts preserve the old voice. There is no firmware mapping or device timing assumption.
+
+Nine C++ suites, sixteen Python tests and twenty-seven CLI cases passed on Linux. Synthetic tests include the chip boundary, one-word loops, multi-wrap steps, rejected parameters and bit-identical output across a 513-frame block split. PCM and voice tests passed ASan and UBSan with leak detection disabled due to the local tracing restriction. No 2.22 ROM or Apple Silicon REAPER was available. Next apply voice changes at explicit frame offsets inside a host block.
+
 ## 2026-12-27 — Decode experimental IC30 samples into normalized floats
 
 Added an isolated C++ decoder for single samples and bounded blocks in Bus::pcm. It prepares a 2048-entry fractional attenuation table before use. The [format notes](sources.md#d-50-implementation-review-pinned-revisions) document the raw bit 7 choice. The default probe and CPU memory map are unchanged.
