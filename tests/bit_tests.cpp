@@ -65,4 +65,55 @@ int main() {
         cpu.setPair(0,0x8000);
         CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe && cpu.pair(0)==0x8000);
     }
+
+    // The address byte can refer to two different cells. Keep the unselected
+    // one at the complement of the test value to detect wrong-space reads.
+    bus.internal[0x100]=8;
+    for (unsigned mode=0; mode<256; ++mode) {
+        const bool directSfr=mode & 8;
+        const unsigned op=mode >> 4;
+        const bool compact=!directSfr && (op==8 || op==9 || op==11);
+        bus.internal[0x101]=Byte(mode);
+        for (Byte address : {0,0x1f,0x20,0xfd,0xfe,0xff}) {
+            bus.internal[0x102]=address;
+            const bool useSfr=directSfr || address<32;
+            auto& target=useSfr ? cpu.sfr[address] : cpu.shortRam[address];
+            auto& shadow=useSfr ? cpu.shortRam[address] : cpu.sfr[address];
+            for (unsigned value=0; value<256; ++value) {
+                for (bool cy : {false,true}) {
+                    cpu.pc=0x100;
+                    cpu.flags={true,cy,false,true};
+                    const int disp=cy ? 127 : -128;
+                    bus.internal[0x103]=Byte(disp);
+                    target=Byte(value);
+                    shadow=Byte(~value);
+                    const auto status=cpu.step(bus);
+                    if (compact || op>=14 || (directSfr && address>=0xfe)) {
+                        CHECK(status==Status::unsupported && cpu.pc==0x100);
+                        CHECK(target==value && cpu.flags.carry==cy && preserved(cpu.flags));
+                    } else {
+                        CHECK(status==Status::ran);
+                        CHECK(expected(cpu,mode,value,target,cy,op<10 ? 0x103 : 0x104,disp));
+                    }
+                    CHECK(shadow==Byte(~value));
+                }
+            }
+        }
+    }
+
+    // Missing operand bytes leave both memory spaces and CY intact.
+    for (Byte mode : {0xc0,0xcf,0xd0,0xdf}) {
+        for (Word start : {0xdffd,0xdffe,0xdfff}) {
+            cpu.pc=start;
+            bus.write(start,8);
+            if (start<0xdfff) bus.write(start+1,mode);
+            if (start<0xdffe) bus.write(start+2,0x20);
+            const Byte initial=mode>=0xd0 ? 0xff : 0;
+            cpu.shortRam[0x20]=cpu.sfr[0x20]=initial;
+            cpu.flags={true,true,false,true};
+            CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==start);
+            CHECK(cpu.shortRam[0x20]==initial && cpu.sfr[0x20]==initial);
+            CHECK(cpu.flags.carry && preserved(cpu.flags) && !cpu.unmappedData);
+        }
+    }
 }

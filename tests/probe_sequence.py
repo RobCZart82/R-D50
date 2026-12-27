@@ -244,6 +244,18 @@ class SequenceTests(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 self.assertFalse(compare(image, PROBE))
 
+    def test_status_bit_round_trip(self):
+        # Feed A.5 through CY and RAM, then consume the bit with BTCLR.
+        # Both routes stop at a different unmapped read without more injections.
+        tail = [9, 0xf0, 0xbf, 0xf9, 3, 0x0d, 8, 0x12, 0x20,
+                8, 0xd2, 0x20, 4, 9, 0xf0, 1, 0xf8, 9, 0xf0, 2, 0xf8]
+        for value, address in [('20', 'f802'), ('df', 'f801')]:
+            args = FORWARD + TRACE + ['--second-f9bf', value]
+            status, log = probe(args, [(i, 0) for i in range(5)], tail)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('Injected F9BF read'), 2)
+            self.assertIn(f'data={address} read stop=unmapped', log)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])

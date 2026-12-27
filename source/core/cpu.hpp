@@ -445,12 +445,15 @@ struct Cpu {
         Word next = pc+3;
         const Word address = *lo | (*hi << 8);
         switch (*op) {
-        case 0x08: { // SET1 / CLR1 on an SFR
-            if ((*lo & 0xe8) != 0x88 || *hi >= 0xfe) return Status::unsupported;
-            Byte mask = 1u << (*lo & 7);
-            if (*lo & 0x10) sfr[*hi] &= ~mask;
-            else sfr[*hi] |= mask;
-            break;
+        case 0x08: { // Bit 3 selects an explicit SFR instead of the short map.
+            if (*lo & 8) {
+                if (*hi>=0xfe) return Status::unsupported; // PSW aliases
+                return bitOperation(b,*lo,sfr[*hi],3);
+            }
+            // SET1, CLR1 and BT on short addresses use A0, B0 and 70 families.
+            const unsigned operation=*lo >> 4;
+            if (operation==8 || operation==9 || operation==11) return Status::unsupported;
+            return bitOperation(b,*lo,shortByte(*hi),3);
         }
         case 0x09: {
             if (*lo==0xf0 || *lo==0xf1) { // absolute MOV A,!addr16 and reverse
