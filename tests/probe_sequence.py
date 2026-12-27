@@ -197,6 +197,18 @@ class SequenceTests(unittest.TestCase):
                     self.assertEqual(injected_samples(log), expected)
                     self.assertIn('data=f800 write=00 stop=unmapped', log)
 
+    def test_indirect_fault_after_follow_up(self):
+        opts = FORWARD + TRACE + ['--f8-retries', '0', '--after-f9bf', '00',
+                                  '--forward-after-f9bf']
+        read = [9, 0xf0, 0xbf, 0xf9]
+        transfer = read * 2 + [3, 0xb9, 4, 9, 0xf1, 0, 0xf8]
+        for op, fault in [(0x5d, 'read'), (0x55, 'write=00')]:
+            tail = transfer + [0x67, 1, 0xf8, op]  # HL = F801
+            status, log = probe(opts, [(i, 0) for i in range(5)], tail)
+            self.assertEqual(status, 1)
+            self.assertEqual(log.count('F800 follow-up'), 1)
+            self.assertIn(f'data=f801 {fault} stop=unmapped', log)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])
