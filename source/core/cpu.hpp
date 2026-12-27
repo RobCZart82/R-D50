@@ -101,6 +101,25 @@ struct Cpu {
             pc+=4;
             return Status::ran;
         }
+        if ((*op & 0xf0)==0xd0) { // MOV A,r / XCH A,r (RSS=0)
+            auto& source=registers[*op & 7];
+            const Byte oldA=registers[1];
+            registers[1]=source;
+            if (*op & 8) source=oldA;
+            ++pc;
+            return Status::ran;
+        }
+        if ((*op & 0xf8)==0x88 || (*op & 0xf8)==0x98) {
+            const auto arg=b.read(Word(pc+1));
+            if (!arg) return Status::unmapped;
+            const bool twoRegisters=*op < 0x90; // two byte registers vs A,saddr
+            if (twoRegisters && (*arg & 8)) return Status::unsupported; // word or reserved
+            auto& dst=registers[twoRegisters ? (*arg >> 4) : 1];
+            const Byte src=twoRegisters ? registers[*arg & 7] : shortByte(*arg);
+            dst=flags.apply(*op & 7,dst,src);
+            pc+=2;
+            return Status::ran;
+        }
         if ((*op & 0xf0)==0xc0) { // INC/DEC r preserve CY
             auto& reg=registers[*op & 7];
             const bool carry=flags.carry;

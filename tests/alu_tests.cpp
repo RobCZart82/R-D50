@@ -49,4 +49,47 @@ int main() {
         int base=(i%2)*8+(i/2)*2;
         CHECK(c.registers[base]==0xab && c.registers[base+1]==0xcd);
     }
+
+    // Single-byte MOV and XCH include the A,A aliases and need no next byte.
+    for (unsigned op=0xd0; op<=0xdf; ++op) {
+        c.pc=0xdfff;
+        CHECK(b.write(c.pc,Byte(op)));
+        for (unsigned i=0; i<16; ++i) c.registers[i]=Byte(i+16);
+        auto expected=c.registers;
+        if (op & 8) std::swap(expected[1],expected[op & 7]);
+        else expected[1]=expected[op & 7];
+        c.flags={true,false,true,true};
+        CHECK(c.step(b)==Status::ran && c.pc==0xe000 && c.registers==expected);
+        CHECK(c.flags.zero && !c.flags.carry && c.flags.sign && c.flags.overflow);
+    }
+
+    // Compare each byte encoding with the independently tested arithmetic.
+    for (Byte base : {0x88,0x98}) for (unsigned op=0; op<8; ++op) {
+        for (unsigned arg=0; arg<256; ++arg) {
+            c.pc=0x200;
+            b.internal[0x200]=Byte(base+op);
+            b.internal[0x201]=Byte(arg);
+            c.sfr.fill(0x47);
+            c.shortRam.fill(0xa6);
+            for (unsigned i=0; i<16; ++i) c.registers[i]=Byte(i*23+3);
+            auto expected=c.registers;
+            c.flags={false,true,false,true};
+            if (base==0x88 && (arg & 8)) {
+                CHECK(c.step(b)==Status::unsupported && c.pc==0x200);
+                CHECK(c.registers==expected && c.flags.carry && c.flags.overflow);
+                continue;
+            }
+            auto flags=c.flags;
+            auto& dst=expected[base==0x88 ? arg>>4 : 1];
+            Byte src=base==0x88 ? expected[arg & 7] : (arg<32 ? 0x47 : 0xa6);
+            dst=flags.apply(op,dst,src);
+            CHECK(c.step(b)==Status::ran && c.pc==0x202 && c.registers==expected);
+            CHECK(c.flags.zero==flags.zero && c.flags.carry==flags.carry);
+            CHECK(c.flags.sign==flags.sign && c.flags.overflow==flags.overflow);
+            CHECK(c.sfr[arg]==0x47 && c.shortRam[arg]==0xa6);
+        }
+        c.pc=0xdfff;
+        CHECK(b.write(c.pc,Byte(base+op)));
+        CHECK(c.step(b)==Status::unmapped && c.pc==0xdfff);
+    }
 }

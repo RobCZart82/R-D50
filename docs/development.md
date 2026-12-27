@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Byte transfers and arithmetic operands
+
+Implemented MOV A,r and XCH A,r (D0–DF), byte ALU register forms (88–8F) and A,saddr (98–9F) in the existing RSS=0 model. Used the [78K/III decoder](sources.md) for operand layout. Word and reserved encodings remain unsupported. The four C++ test programs, eight Python unit tests and two CLI cases passed. Tests cover every operand byte, aliases, unavailable operands and flag effects. No 2.22 ROM was available to measure boot progress. Next extend conditional branches that consume these flags.
+
 ## 2026-12-27 — Trace one ordered post-transfer sequence
 
 Added an explicit --trace-f8-sequence experiment after successful F9BF forwarding. It accepts a single ascending F800–F804 write sequence without inventing readback. The four C++ test binaries, eight Python unit tests and two new CLI integration cases passed when run directly. The integration cases cover a zero injected sample, mixed values, wrong order, reads and a second pass. Local firmware was unavailable. Next compare the measured values and stop PC from a local 2.22 run with the scanner candidates.
