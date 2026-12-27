@@ -92,4 +92,31 @@ int main() {
         CHECK(b.write(c.pc,Byte(base+op)));
         CHECK(c.step(b)==Status::unmapped && c.pc==0xdfff);
     }
+
+    // Every condition and displacement, including wrap below address zero.
+    for (unsigned bits=0; bits<16; ++bits) {
+        const Flags f{bool(bits&1),bool(bits&2),bool(bits&4),bool(bits&8)};
+        const bool take[]={!f.zero,f.zero,!f.carry,f.carry,
+                          !f.overflow,f.overflow,f.sign,!f.sign};
+        for (unsigned cond=0; cond<8; ++cond) {
+            for (int delta=-128; delta<128; ++delta) {
+                c.flags=f;
+                c.pc=0x40;
+                b.internal[0x40]=Byte(0x80+cond);
+                b.internal[0x41]=Byte(delta);
+                CHECK(c.step(b)==Status::ran);
+                CHECK(c.pc==Word(0x42+(take[cond] ? delta : 0)));
+                CHECK(c.flags.zero==f.zero && c.flags.carry==f.carry);
+                CHECK(c.flags.sign==f.sign && c.flags.overflow==f.overflow);
+            }
+        }
+    }
+
+    // ADD A,saddr sets both overflow and sign. BV skips MOV A,#0.
+    Byte flow[]={0xb9,0x7f,0x98,0x22,0x85,2,0xb9,0,0x86,0xfe};
+    std::copy_n(flow,sizeof flow,b.internal.begin()+0x300);
+    c.pc=0x300;
+    c.shortRam[0x22]=1;
+    for (int i=0; i<4; ++i) CHECK(c.step(b)==Status::ran);
+    CHECK(c.pc==0x308 && c.registers[1]==0x80);
 }

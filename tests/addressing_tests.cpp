@@ -112,4 +112,30 @@ int main() {
     cpu.pc=0xdffd;
     bus.write(0xdffd,9); bus.write(0xdffe,0xf1); bus.write(0xdfff,0);
     CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffd && !cpu.unmappedData);
+
+    // BT reads the selected bit without clearing it or changing flags.
+    for (Byte address : {0, 0x1f, 0x20, 0xff}) {
+        for (unsigned bit=0; bit<8; ++bit) {
+            for (unsigned value=0; value<256; ++value) {
+                cpu.flags={false,true,true,false};
+                cpu.sfr[address]=address<32 ? Byte(value) : Byte(~value);
+                cpu.shortRam[address]=address<32 ? Byte(~value) : Byte(value);
+                CHECK(run({Byte(0x70+bit),address,0xfd})==Status::ran);
+                CHECK(cpu.pc==((value & (1u<<bit)) ? 0x100 : 0x103));
+                CHECK(cpu.shortByte(address)==value);
+                CHECK(!cpu.flags.zero && cpu.flags.carry && cpu.flags.sign && !cpu.flags.overflow);
+            }
+        }
+    }
+    cpu.shortRam[0x20]=1;
+    CHECK(run({0x70,0x20,0x7f})==Status::ran && cpu.pc==0x182);
+    CHECK(run({0x70,0x20,0x80})==Status::ran && cpu.pc==0x83);
+    cpu.pc=0xdffe;
+    CHECK(bus.write(0xdffe,0x70) && bus.write(0xdfff,0x20));
+    CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe && cpu.shortRam[0x20]==1);
+    cpu.pc=0xdfff;
+    for (Byte op : {0x70,0x84,0x85,0x86,0x87}) {
+        CHECK(bus.write(cpu.pc,op));
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff);
+    }
 }
