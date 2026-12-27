@@ -20,6 +20,10 @@ struct Cpu {
     explicit Cpu(const Bus& b) : pc(b.resetVector()) {}
 
     static constexpr unsigned DE = 12, HL = 14;
+    // The low encoding bit selects the upper four register pairs.
+    static constexpr unsigned pairIndex(Byte code) {
+        return (code & 6) + ((code & 1) << 3);
+    }
     Word pair(unsigned index) const {
         return registers[index] | (registers[index+1] << 8);
     }
@@ -188,6 +192,16 @@ struct Cpu {
             ++pc;
             return Status::ran;
         }
+        if (*op == 0x05) {
+            const auto mode=b.read(Word(pc+1));
+            if (!mode) return Status::unmapped;
+            // Accept only BR rp and CALL rp. [rp] requires a separate data read.
+            if ((*mode & 0xe8) != 0x48) return Status::unsupported;
+            const Word target=pair(pairIndex(*mode));
+            if (*mode & 0x10) return call(b,target,Word(pc+2));
+            pc=target;
+            return Status::ran;
+        }
         if ((*op & 0xf8)==0x90) { // CALLF, fixed page 0800–0FFF
             auto low=b.read(Word(pc+1));
             if (!low) return Status::unmapped;
@@ -220,9 +234,7 @@ struct Cpu {
         if ((*op & 0xf8)==0x60) { // MOVW rp,#word
             auto low=b.read(pc+1), high=b.read(pc+2);
             if (!low || !high) return Status::unmapped;
-            const unsigned index=(*op & 6) + ((*op & 1) << 3);
-            registers[index]=*low;
-            registers[index+1]=*high;
+            setPair(pairIndex(*op),Word(*low | (*high << 8)));
             pc+=3;
             return Status::ran;
         }
