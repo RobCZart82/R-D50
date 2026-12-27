@@ -66,6 +66,12 @@ Use `--f9bf-polls N` with `--after-f9bf` to test 0–8 extra reads independently
 python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --forward-f9bf --trace-f8-sequence --f8-retries 0 --f9bf-polls 1 --after-f9bf 00 --forward-after-f9bf
 ```
 
+### Compare the follow-up transfer locally
+
+After building the probe, run `python3 tools/compare_polls.py /path/to/d50.zip`. It loads the archive once and tries both reset modes with zero and one extra poll. This experiment uses bank 4, initial sample 5A, zero write retries and final sample 00. It expects the poll at 0xAE38 and one follow-up write at 0xAE3F.
+
+The summary shows the first observed high-address I/O after that transfer (an E7 trace write or unmapped data access at 0xE000 or above), then the stop record. It omits data bytes. The comparison checks the first observed write, stop details and step counts after subtracting two instructions per extra poll. Exit 0 means the observations agree, even if execution stopped on an unsupported instruction. Exit 1 indicates a mismatch or unconfirmed transfer. Exit 2 indicates an incomplete comparison. This does not verify boot or audio.
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.
