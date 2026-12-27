@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from tools.compare_polls import compare, parse_run
+from tools.compare_polls import compare, first_difference, parse_run, parse_timeline, normalize_polls
 
 
 def run(polls=0, *, steps=30, write='42', status=1):
@@ -102,3 +102,41 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(log.getvalue().count('ram=matched'), 3)
         self.assertIn('internal polls=1 transfer=ok ram=difference step=7 PC=0104 field=registers', log.getvalue())
         self.assertNotIn('write=', log.getvalue())
+
+    def test_timeline_requires_complete_consistent_metadata(self):
+        result = parse_run(run())
+        read = b'IO step=4 PC=0100 read=f9bf accepted\n'
+        fault = b'IO step=30 PC=abcd write=f801 rejected\n'
+        footer = b'IO count=2 truncated=0\n'
+        self.assertEqual(len(parse_timeline(read+fault+footer, result)), 2)
+        for raw in (b'', read+fault, read+footer, read+fault+footer+footer,
+                    read+fault+footer.replace(b'=0', b'=1'),
+                    read.replace(b'f9bf', b'fe00')+fault+footer,
+                    read.replace(b'accepted', b'accepted value=af')+fault+footer,
+                    read+fault.replace(b'30', b'31')+footer,
+                    read+fault.replace(b'f801', b'f802')+footer,
+                    read+fault.replace(b'rejected', b'accepted')+footer,
+                    fault+read+footer):
+            with self.assertRaisesRegex(ValueError, 'timeline'):
+                parse_timeline(raw, result)
+
+    def test_normalize_only_the_observed_poll_loop(self):
+        before = (3, '0100', 'write', 'e702', 'accepted')
+        poll = (7, 'ae38', 'read', 'f9bf', 'accepted')
+        repeat = (9, *poll[1:])
+        transfer = (11, 'ae3f', 'write', 'f800', 'accepted')
+        expected = [before, poll, (9, *transfer[1:])]
+        self.assertEqual(normalize_polls([before, poll, repeat, transfer], 1), expected)
+        for events in ([poll, transfer], [poll, (8, *poll[1:]), transfer],
+                       [poll, repeat, (10, *transfer[1:])],
+                       [poll, (8, *before[1:]), repeat, transfer]):
+            with self.assertRaisesRegex(ValueError, 'timeline'):
+                normalize_polls(events, 1)
+
+    def test_timeline_detects_step_changes_and_missing_tail(self):
+        access = (4, '0100', 'write', 'e702', 'accepted')
+        later = (5, *access[1:])
+        self.assertIn('difference index=0', first_difference([access], [later]))
+        self.assertIn('actual=end', first_difference([access, later], [access]))
+        self.assertIn('expected=end', first_difference([access], [access, later]))
+        self.assertEqual(first_difference([access, later], [access, later]), 'matched')

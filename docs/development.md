@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Compare high external access order across four reset traces
+
+Added --compare-io to tools/compare_polls.py. Validate the timeline footer, ordering, final fault and AE92 records. Remove only the extra poll and its two-instruction delay after confirming the AE38 to AE3F sequence. Compare the remaining metadata, including accesses before AE38. Report the first difference and the range of instruction gaps between accepted AE92 stores. Payload differences and physical timing remain outside this check.
+
+The new integration test first failed on the old tool. The synthetic reset paths now expose an E702 versus E703 difference despite identical stops. Tests reject incomplete timelines and early stops, detect step changes and exercise combined RAM and I/O checks through 127 AE92 writes. Ten C++ suites, nineteen Python tests and thirty-two CLI cases passed on Linux. CLI tests passed ASan and UBSan with leak detection disabled. No real 2.22 ROM or Apple Silicon REAPER was available. Next measure the four local paths before assigning any voice function to these writes.
+
 ## 2026-12-27 — Record ordered external data accesses without payloads
 
 Added an optional CPU observer and --io-timeline on the probe. It reports high external data reads and writes, including rejected operations, on standard error. Each record includes the instruction step and PC. The observer never receives data bytes and grants no access. The register RAM comparison emits only the primary trace. The 1024-record limit has an explicit truncation flag.

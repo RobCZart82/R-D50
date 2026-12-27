@@ -311,6 +311,33 @@ class SequenceTests(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 self.assertFalse(compare(image, PROBE))
 
+    def test_compare_io_finds_early_difference_despite_matching_stops(self):
+        image = self.poll_image([9, 0xf0, 1, 0xf8])
+        for start, low in [(256, 2), (8192+256, 3)]:
+            image[start+4:start+68] = image[start:start+64]
+            image[start:start+4] = bytes([9, 0xf1, low, 0xe7])
+        log = StringIO()
+        with redirect_stdout(log):
+            self.assertTrue(compare(image, PROBE))
+        self.assertNotIn('io_events=', log.getvalue())
+        log = StringIO()
+        with redirect_stdout(log):
+            self.assertFalse(compare(image, PROBE, compare_io=True))
+        summary = log.getvalue()
+        self.assertEqual(summary.count('io_events=12 '), 4)
+        self.assertEqual(summary.count('io=difference index=0'), 2)
+        self.assertEqual(summary.count('expected=0/0100/write/e702/accepted'), 2)
+        self.assertEqual(summary.count('actual=0/0100/write/e703/accepted'), 2)
+        self.assertNotIn('value=', summary)
+        self.assertNotIn('write=', summary)
+
+    def test_compare_io_does_not_confirm_early_stops(self):
+        image = self.poll_image([])
+        for base in (0, 8192):
+            image[base+256] = 0xff
+        with redirect_stdout(StringIO()):
+            self.assertFalse(compare(image, PROBE, compare_io=True))
+
     def test_compare_layouts_despite_identical_stops(self):
         # A temporary write into inactive RB7 is undone before the stop.
         image = self.poll_image([0x3a, 0x81, 0x73, 0x3a, 0x81, 0, 9, 0xf0, 1, 0xf8])
@@ -340,9 +367,14 @@ class SequenceTests(unittest.TestCase):
         for budget in (0, 1, 2, 127):
             log = StringIO()
             with redirect_stdout(log):
-                self.assertTrue(compare(image, PROBE, ae92_writes=budget, compare_ram=True))
+                self.assertTrue(compare(image, PROBE, ae92_writes=budget,
+                                        compare_ram=True, compare_io=True))
             summary = log.getvalue()
             self.assertEqual(summary.count('ram=matched'), 4)
+            self.assertEqual(summary.count('io=matched'), 3)
+            self.assertEqual(summary.count('io=baseline'), 1)
+            if budget >= 2:
+                self.assertEqual(summary.count('ae92_gap_steps=4..4'), 4)
             self.assertEqual(summary.count('first_io=f800 write'), 4)
             self.assertEqual(summary.count('PC=ae92'), 4)
             for polls in (0, 1):
