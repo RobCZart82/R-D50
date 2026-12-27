@@ -19,6 +19,10 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 
 [The experimental mono voice](source/core/experimental_voice.hpp) plays an explicit range of PCM words. The start is inclusive and the end is exclusive. An optional loop point must be inside that range. Release finishes the current pass, while stop silences the next frame. Rate is measured in source words per output frame. Linear interpolation and a Q32.32 position are implementation choices. No pitch table, firmware register layout or hardware sample rate is assumed.
 
+[The event renderer](source/core/experimental_events.hpp) accepts starts, rate changes, releases and stops in frame order. Offsets run from zero through the last frame of the block. An event on the boundary belongs at frame zero of the next block. Commands for the same frame run in the supplied order. Invalid lists leave both the voice and the output buffer unchanged.
+
+The [integration test](tests/event_tests.cpp) connects synthetic CPU writes to these events using a test-only mapping and explicit frame offsets. It checks the data path without assigning real sound functions to F800 or F801. The regular CPU probe never starts a voice.
+
 ## Build and test
 
 Requires CMake 3.16+, C++17 and Python 3.9+. Run from the repository root with a single-configuration generator.

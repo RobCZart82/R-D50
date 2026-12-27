@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Apply PCM commands at frame offsets and test the CPU data path
+
+Added an allocation-free block renderer for ordered start, rate, release and stop commands. The renderer validates the entire event list first, preserves input order at equal offsets and applies each command before its target frame. The integration test runs synthetic CPU instructions that read F9BF and write F800 and F801. Only the test assigns commands and frame offsets to those stores. The default bus still rejects the unarmed write.
+
+Two input values produced different expected sample sequences at the same offsets. Tests also cover a block split at a rate change, invalid late events, empty blocks and simultaneous commands. Ten C++ suites, sixteen Python tests and twenty-seven CLI cases passed on Linux. PCM, voice and event tests passed ASan and UBSan with leak detection disabled. No 2.22 ROM or Apple Silicon REAPER was available. Next establish actual voice parameters and timing from local evidence before connecting a firmware adapter.
+
 ## 2026-12-27 — Render bounded PCM regions with fractional playback and looping
 
 Added an isolated mono PCM voice with explicit word ranges, an optional loop start, variable rate and linear interpolation. Its fixed-point position carries fractional overshoot across loop and block boundaries. Release completes the current pass, stop silences playback and invalid starts preserve the old voice. There is no firmware mapping or device timing assumption.
