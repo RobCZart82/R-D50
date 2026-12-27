@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Alternate register selection and implicit operands
+
+Added SEL RBn,ALT, SWRS and PSWL.RSS bit operations using the [register tables and instruction references](sources.md). The functional X, A, C and B names move to R4–R7 when RSS is set. Encoded register numbers remain absolute. Transfers protect the currently active counter even in the optional register RAM layout. Plain SEL restores the primary set.
+
+The old core failed the new alternate-bank test. Seven C++ suites, twelve Python tests, nineteen synthetic CLI cases and the bank suite under UBSan passed on Linux. An F9BF test checks that switching back restores access to the primary accumulator. The Mac-only AE92 work still needs integration using the active accumulator and index. No firmware or REAPER run was available. Next compare the two RAM layouts across reset traces.
+
 ## 2026-12-27 — Opt-in register bank mapping in internal RAM
 
 Added --register-ram to the reset probe. This tests the [FE80–FEFF layout](sources.md) using the same storage for short addresses, absolute data and the eight banks. RB7 starts at FE80, RB0 at FEF0. The flat default and external window remain unchanged. A block store that would change a live counter or pointer stops before the conflicting byte, preserving completed transfers and avoiding an unbounded loop.

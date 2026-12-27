@@ -53,7 +53,48 @@ int main() {
     bus.write(0xdffe,2);
     bus.write(0xdfff,0xdd); // BTCLR RBS1 without a displacement
     CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe && cpu.registers==before);
-    CHECK(run(5,0xb8)==Status::unsupported && cpu.pc==0x100 && cpu.registers==before);
+    // SEL with ALT switches implicit operands. Explicit Rn and RPn stay absolute.
+    for (unsigned bank=0; bank<8; ++bank) {
+        CHECK(run(5,0xb8+bank)==Status::ran && cpu.pc==0x102);
+        CHECK(cpu.registers.bank()==bank);
+        CHECK(run(0xb9,0x71)==Status::ran && run(0xbd,0x3f)==Status::ran);
+        CHECK(run(0xa8,1)==Status::ran && cpu.registers[5]==0x40 && cpu.registers[1]==0x71);
+        CHECK(run(0xd0,0)==Status::ran && cpu.registers[5]==cpu.registers[0]);
+        CHECK(run(0x43,0)==Status::ran && cpu.pc==0x101);
+        CHECK(run(0x22,0x34)==Status::ran && cpu.shortByte(0x34)==0x71);
+        CHECK(run(0x43,0)==Status::ran);
+        CHECK(run(0x22,0x34)==Status::ran && cpu.shortByte(0x34)==cpu.registers[0]);
+        CHECK(select(bank)==Status::ran);
+        CHECK(run(0x22,0x34)==Status::ran && cpu.shortByte(0x34)==0x71);
+    }
+
+    CHECK(run(5,0xb8)==Status::ran);
+    cpu.setPair(0,0x1111);
+    cpu.setPair(4,0x1234);
+    bus.internal[0x102]=0;
+    CHECK(run(0x2d,1)==Status::ran && cpu.pair(4)==0x1235 && cpu.pair(0)==0x1111);
+    CHECK(run(0x1a,0x40)==Status::ran && cpu.shortWord(0x40)==0x1235);
+    CHECK(run(3,0x81)==Status::ran && cpu.registers[4]==0x37 && cpu.registers[0]==0x11);
+    CHECK(run(3,0x9c)==Status::ran && cpu.registers[5]==2 && cpu.registers[1]==0x11);
+    cpu.registers[7]=3;
+    cpu.registers[6]=2;
+    cpu.setPair(2,0x0101);
+    CHECK(run(0x33,4)==Status::ran && cpu.pc==0x106 && cpu.registers[7]==2);
+    CHECK(run(0x32,4)==Status::ran && cpu.pc==0x106 && cpu.registers[6]==1);
+    CHECK(cpu.pair(2)==0x0101);
+    bus.internal[0x102]=0;
+    bus.internal[0x103]=0xc0;
+    CHECK(run(0x0a,0xb0)==Status::ran && bus.work[2]==2);
+    CHECK(run(9,0xf0)==Status::ran && cpu.registers[5]==bus.work[0]);
+    cpu.setPair(Cpu::DE,0xc100);
+    cpu.registers[5]=0x57;
+    cpu.registers[6]=2;
+    CHECK(run(0x15,0)==Status::ran && bus.work[0x100]==0x57 && bus.work[0x101]==0x57);
+    CHECK(cpu.registers[6]==0 && cpu.registers[2]==1 && cpu.pair(Cpu::DE)==0xc102);
+    cpu.pc=0xdfff;
+    CHECK(bus.write(cpu.pc,0x43));
+    CHECK(cpu.step(bus)==Status::ran && cpu.pc==0xe000);
+    CHECK(run(0x22,0x34)==Status::ran && cpu.shortByte(0x34)==0x11);
 
     Cpu mapped(bus,Cpu::RamLayout::registerBanks);
     Cpu flat(bus);
@@ -103,6 +144,20 @@ int main() {
     CHECK(mapped.transfer(bus,0x20)==Status::unsupported);
     CHECK(mapped.registers[1]==0x42 && mapped.pair(Cpu::HL)==0xc001);
     CHECK(mapped.pair(Cpu::DE)==0xfef2 && mapped.registers[2]==1 && mapped.pc==0x400);
+    // With ALT, C is R6 rather than R2.
+    mapped.pc=0x100;
+    bus.internal[0x100]=5;
+    bus.internal[0x101]=0xb8;
+    CHECK(mapped.step(bus)==Status::ran);
+    mapped.registers[6]=1;
+    mapped.setPair(Cpu::DE,0xfef6);
+    CHECK(mapped.transfer(bus,0)==Status::unsupported && mapped.registers[6]==1);
+    mapped.setPair(Cpu::DE,0xfef2);
+    mapped.registers[5]=1;
+    CHECK(mapped.transfer(bus,0)==Status::ran && mapped.registers[6]==0);
+    mapped.pc=0x100;
+    bus.internal[0x101]=0xa8;
+    CHECK(mapped.step(bus)==Status::ran);
     // C in a different bank is an ordinary destination.
     mapped.setPair(Cpu::DE,0xfee2);
     mapped.setPair(Cpu::HL,0xf9bf);

@@ -29,6 +29,7 @@ struct Cpu {
     Word pc, sp = 0;
     Flags flags;
     bool userFlag=false;
+    bool alternate=false; // PSWL.RSS affects function names, not encoded Rn/RPn.
     bool interruptsEnabled=false; // latch only, no interrupt delivery yet
     std::optional<Word> unmappedData;
     std::optional<Byte> attemptedWrite;
@@ -60,6 +61,10 @@ struct Cpu {
         : pc(b.resetVector()), layout(ram) {}
 
     static constexpr unsigned DE = 12, HL = 14;
+    unsigned axIndex() const { return alternate ? 4 : 0; }
+    Byte& accumulator() { return registers[axIndex()+1]; }
+    Byte& counterC() { return registers[axIndex()+2]; }
+    Byte& counterB() { return registers[axIndex()+3]; }
     // The low encoding bit selects the upper four register pairs.
     static constexpr unsigned pairIndex(Byte code) {
         return (code & 6) + ((code & 1) << 3);
@@ -102,15 +107,15 @@ struct Cpu {
             // or pointer. In particular rewriting C could make this loop unbounded.
             if (layout==RamLayout::registerBanks && (pair(DE) >> 8)==0xfe) {
                 auto& dest=internalByte(Byte(pair(DE)));
-                if (&dest==&registers[2] || &dest==&registers[DE] || &dest==&registers[DE+1] ||
+                if (&dest==&counterC() || &dest==&registers[DE] || &dest==&registers[DE+1] ||
                     (block && (&dest==&registers[HL] || &dest==&registers[HL+1])))
                     return Status::unsupported;
             }
-            auto value = block ? load(b,pair(HL)) : std::optional<Byte>{registers[1]};
+            auto value = block ? load(b,pair(HL)) : std::optional<Byte>{accumulator()};
             if (!value || !store(b,pair(DE),*value)) return Status::unmapped;
             setPair(DE,pair(DE)+stride);
             if (block) setPair(HL,pair(HL)+stride);
-        } while (--registers[2] != 0);
+        } while (--counterC() != 0);
         pc += 2;
         return Status::ran;
     }
@@ -156,6 +161,7 @@ struct Cpu {
             if (result==Status::ran) ac=bit;
             return result;
         }
+        case 5: return bitOperation(b,mode,alternate,2);
         case 6: return bitOperation(b,mode,flags.zero,2);
         case 7: return bitOperation(b,mode,flags.sign,2);
         case 9: return bitOperation(b,mode,interruptsEnabled,2);
@@ -165,7 +171,7 @@ struct Cpu {
             if (result==Status::ran) registers.select(high>>4);
             return result;
         }
-        default: return Status::unsupported; // SUB, RSS and reserved bits
+        default: return Status::unsupported; // SUB and reserved bits
         }
     }
 
@@ -212,6 +218,11 @@ struct Cpu {
         attemptedWrite.reset();
         auto op = b.read(pc);
         if (!op) return Status::unmapped;
+        if (*op==0x43) { // SWRS
+            alternate=!alternate;
+            ++pc;
+            return Status::ran;
+        }
         if (*op==0x4a || *op==0x4b) {
             interruptsEnabled=(*op==0x4b);
             ++pc;
@@ -230,7 +241,7 @@ struct Cpu {
                 if (*arg & 1) return Status::unsupported;
                 rhs=shortWord(*arg);
             }
-            setPair(0,flags.applyWord(wordOperation(*op),pair(0),rhs));
+            setPair(axIndex(),flags.applyWord(wordOperation(*op),pair(axIndex()),rhs));
             pc+=immediate ? 3 : 2;
             return Status::ran;
         }
@@ -239,8 +250,8 @@ struct Cpu {
             if (!addr) return Status::unmapped;
             if (*addr & 1) return Status::unsupported;
             const Word old=shortWord(*addr);
-            if (*op!=0x1c) setShortWord(*addr,pair(0));
-            if (*op!=0x1a) setPair(0,old);
+            if (*op!=0x1c) setShortWord(*addr,pair(axIndex()));
+            if (*op!=0x1a) setPair(axIndex(),old);
             pc+=2;
             return Status::ran;
         }
@@ -249,8 +260,8 @@ struct Cpu {
             if (!addr) return Status::unmapped;
             auto& target=shortByte(*addr);
             Byte old=target;
-            if (*op!=0x20) target=registers[1];
-            if (*op!=0x22) registers[1]=old;
+            if (*op!=0x20) target=accumulator();
+            if (*op!=0x22) accumulator()=old;
             pc+=2;
             return Status::ran;
         }
@@ -260,8 +271,8 @@ struct Cpu {
             if (*mode!=0x90 && *mode!=0xb0) return Status::unsupported;
             auto lo=b.read(pc+2), hi=b.read(pc+3);
             if (!lo || !hi) return Status::unmapped;
-            const Byte index=registers[*mode==0x90 ? 1 : 3];
-            if (!store(b,Word((*lo | (*hi<<8))+index),registers[1]))
+            const Byte index=*mode==0x90 ? accumulator() : counterB();
+            if (!store(b,Word((*lo | (*hi<<8))+index),accumulator()))
                 return Status::unmapped;
             pc+=4;
             return Status::ran;
@@ -282,8 +293,8 @@ struct Cpu {
             pc+=2;
             return Status::ran;
         }
-        if ((*op & 0xf0)==0xd0) { // MOV A,r / XCH A,r (RSS=0)
-            moveByte(registers[1],registers[*op & 7],(*op & 8)!=0);
+        if ((*op & 0xf0)==0xd0) { // MOV A,r / XCH A,r
+            moveByte(accumulator(),registers[*op & 7],(*op & 8)!=0);
             ++pc;
             return Status::ran;
         }
@@ -306,7 +317,7 @@ struct Cpu {
                 pc+=2;
                 return Status::ran;
             }
-            auto& dst=registers[twoRegisters ? (*arg >> 4) : 1];
+            auto& dst=twoRegisters ? registers[*arg >> 4] : accumulator();
             const Byte src=twoRegisters ? registers[*arg & 7] : shortByte(*arg);
             dst=flags.apply(*op & 7,dst,src);
             pc+=2;
@@ -379,8 +390,8 @@ struct Cpu {
             if (*op & 8) {
                 auto value=load(b,address);
                 if (!value) return Status::unmapped;
-                registers[1]=*value;
-            } else if (!store(b,address,registers[1])) return Status::unmapped;
+                accumulator()=*value;
+            } else if (!store(b,address,accumulator())) return Status::unmapped;
             if (!(*op & 4)) setPair(index,address+((*op & 2) ? -1 : 1));
             ++pc;
             return Status::ran;
@@ -388,7 +399,8 @@ struct Cpu {
         if (*op == 0x05) {
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
-            if ((*mode & 0xf8)==0xa8) { // SEL RBn, RSS=0
+            if ((*mode & 0xe8)==0xa8) { // SEL RBn[,ALT]
+                alternate=(*mode & 0x10)!=0;
                 registers.select(*mode & 7);
                 pc+=2;
                 return Status::ran;
@@ -449,11 +461,11 @@ struct Cpu {
             ++pc;
             return Status::ran;
         }
-        if (*op==0x02 || *op==0x03) { // PSW or X/A (RSS=0)
+        if (*op==0x02 || *op==0x03) { // PSW or X/A
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
             if (*op==0x02) return statusBit(b,*mode);
-            return bitOperation(b,*mode,registers[(*mode >> 3) & 1],2);
+            return bitOperation(b,*mode,registers[axIndex()+((*mode >> 3) & 1)],2);
         }
         if (*op==0x07) {
             const auto mode=b.read(Word(pc+1));
@@ -483,7 +495,7 @@ struct Cpu {
             if (!disp) return Status::unmapped;
             bool taken = *op==0x14 || flags.branch(*op);
             if (*op==0x32 || *op==0x33)
-                taken = --registers[*op & 3] != 0; // RSS=0, flags unaffected
+                taken = --(*op==0x32 ? counterC() : counterB()) != 0;
             relativeBranch(2,*disp,taken);
             return Status::ran;
         }
@@ -519,13 +531,13 @@ struct Cpu {
             return Status::ran;
         }
         if ((*op & 0xf8)==0x68 || (*op & 0xf8)==0xa8) {
-            const bool accumulator = *op >= 0xa8;
+            const bool useAccumulator = *op >= 0xa8;
             auto operand = b.read(pc+1);
-            auto value = accumulator ? operand : b.read(pc+2);
+            auto value = useAccumulator ? operand : b.read(pc+2);
             if (!operand || !value) return Status::unmapped;
-            Byte& dst = accumulator ? registers[1] : shortByte(*operand);
+            Byte& dst = useAccumulator ? accumulator() : shortByte(*operand);
             dst = flags.apply(*op & 7, dst, *value);
-            pc += accumulator ? 2 : 3;
+            pc += useAccumulator ? 2 : 3;
             return Status::ran;
         }
         if (*op != 0x08 && *op != 0x09 && *op != 0x3a &&
@@ -554,8 +566,8 @@ struct Cpu {
                 if (*lo==0xf0) {
                     auto data=load(b,target);
                     if (!data) return Status::unmapped;
-                    registers[1]=*data;
-                } else if (!store(b,target,registers[1])) {
+                    accumulator()=*data;
+                } else if (!store(b,target,accumulator())) {
                     return Status::unmapped;
                 }
                 ++next;

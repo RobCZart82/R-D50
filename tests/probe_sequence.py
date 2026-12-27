@@ -267,6 +267,17 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(injected_samples(log), ['00', value])
             self.assertIn(f'data={address} read stop=unmapped', log)
 
+    def test_alternate_sample_and_switch_back(self):
+        # Keep R1 distinct from the injected read into the alternate accumulator.
+        setup = [0xb9, 0x37, 5, 0xb8, 9, 0xf0, 0xbf, 0xf9]
+        for switch, expected in [([], 'a6'), ([0x43], '37')]:
+            args = FORWARD + TRACE + ['--second-f9bf', 'a6']
+            tail = setup + switch + [9, 0xf1, 1, 0xf8]
+            status, log = probe(args, [(i, 0) for i in range(5)], tail)
+            self.assertEqual(status, 1)
+            self.assertEqual(injected_samples(log), ['00', 'a6'])
+            self.assertIn(f'data=f801 write={expected} stop=unmapped', log)
+
     def test_register_ram_is_opt_in(self):
         # Write bank 7's A via short addressing from bank 0, select bank 7,
         # then attempt an unmapped write so the probe reports the accumulator.
