@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Identify candidate F8 write sequences
+
+The offline I/O scanner now groups consecutive F800 through F804 stores. It tracks intervening MOV A,#byte instructions and prints ?? for the unknown incoming accumulator. Run `python3 tools/io_sites.py /path/to/d50.zip` locally. Static matches do not establish execution. Four C++ test binaries and eight Python tests passed on synthetic inputs. No local ROM was available for this run. Next capture one ordered sequence after the forwarded transfer during execution.
+
 ## 2026-12-27 — Short-address bit operations
 
 Implemented CLR1 and SET1 on short addresses using the existing SFR latch and RAM model. The [78K/III decoder](sources.md) identifies A0–A7 and B0–B7. The local NEC scan lacked searchable instruction text. Physical port side effects remain unknown.
