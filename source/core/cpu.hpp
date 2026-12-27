@@ -17,6 +17,18 @@ struct Cpu {
     Byte& shortByte(Byte addr) {
         return addr < 0x20 ? sfr[addr] : shortRam[addr];
     }
+    // Callers validate alignment before reading or writing either byte.
+    Word shortWord(Byte addr) {
+        return Word(shortByte(addr) | (shortByte(addr+1) << 8));
+    }
+    void setShortWord(Byte addr, Word value) {
+        shortByte(addr)=Byte(value);
+        shortByte(addr+1)=Byte(value >> 8);
+    }
+    static Flags::WordOp wordOperation(Byte opcode) {
+        return (opcode & 3)==1 ? Flags::WordOp::add :
+               (opcode & 3)==2 ? Flags::WordOp::sub : Flags::WordOp::compare;
+    }
     explicit Cpu(const Bus& b) : pc(b.resetVector()) {}
 
     static constexpr unsigned DE = 12, HL = 14;
@@ -102,11 +114,9 @@ struct Cpu {
                 rhs=Word(*arg | (*high << 8));
             } else {
                 if (*arg & 1) return Status::unsupported;
-                rhs=Word(shortByte(*arg) | (shortByte(*arg+1) << 8));
+                rhs=shortWord(*arg);
             }
-            const auto operation=(*op & 3)==1 ? Flags::WordOp::add :
-                                 (*op & 3)==2 ? Flags::WordOp::sub : Flags::WordOp::compare;
-            setPair(0,flags.applyWord(operation,pair(0),rhs));
+            setPair(0,flags.applyWord(wordOperation(*op),pair(0),rhs));
             pc+=immediate ? 3 : 2;
             return Status::ran;
         }
@@ -114,11 +124,8 @@ struct Cpu {
             auto addr=b.read(pc+1);
             if (!addr) return Status::unmapped;
             if (*addr & 1) return Status::unsupported;
-            Word old=shortByte(*addr) | (shortByte(*addr+1)<<8);
-            if (*op!=0x1c) {
-                shortByte(*addr)=registers[0];
-                shortByte(*addr+1)=registers[1];
-            }
+            const Word old=shortWord(*addr);
+            if (*op!=0x1c) setShortWord(*addr,pair(0));
             if (*op!=0x1a) setPair(0,old);
             pc+=2;
             return Status::ran;
@@ -321,13 +328,36 @@ struct Cpu {
             relativeBranch(2,*disp,taken);
             return Status::ran;
         }
-        if ((*op & 0xf8)==0x78) { // ALU saddr,saddr, source encoded first
+        if (*op==0x2a || (*op & 0xfc)==0x3c) { // word operands, source first
+            const auto src=b.read(Word(pc+1));
+            const auto dst=b.read(Word(pc+2));
+            if (!src || !dst) return Status::unmapped;
+            if ((*src | *dst) & 1) return Status::unsupported;
+            const Word rhs=shortWord(*src);
+            if (*op==0x2a || *op==0x3c) {
+                if (*op==0x2a) setShortWord(*src,shortWord(*dst));
+                setShortWord(*dst,rhs);
+            } else {
+                const Word result=flags.applyWord(wordOperation(*op),shortWord(*dst),rhs);
+                if (*op!=0x3f) setShortWord(*dst,result);
+            }
+            pc+=3;
+            return Status::ran;
+        }
+        if ((*op & 0xfe)==0x38 || (*op & 0xf8)==0x78) { // saddr,saddr
             const auto src=b.read(Word(pc+1));
             const auto dst=b.read(Word(pc+2));
             if (!src || !dst) return Status::unmapped;
             auto& target=shortByte(*dst);
-            const Byte result=flags.apply(*op & 7,target,shortByte(*src));
-            if (*op!=0x7f) target=result;
+            auto& source=shortByte(*src);
+            if (*op==0x38 || *op==0x39) {
+                const Byte old=target;
+                target=source;
+                if (*op==0x39) source=old;
+            } else {
+                const Byte result=flags.apply(*op & 7,target,source);
+                if (*op!=0x7f) target=result;
+            }
             pc+=3;
             return Status::ran;
         }
@@ -394,8 +424,7 @@ struct Cpu {
             if (!upper) return Status::unmapped;
             if (*lo & 1) return Status::unsupported;
             if (*op == 0x0c) { // MOVW short pair, immediate
-                shortByte(*lo) = *hi;
-                shortByte(*lo+1) = *upper;
+                setShortWord(*lo,Word(*hi | (*upper << 8)));
             } else if (*lo == 0xfc) {
                 sp = *hi | (*upper << 8);
             } else {

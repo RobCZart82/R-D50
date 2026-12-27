@@ -138,4 +138,48 @@ int main() {
         CHECK(bus.write(cpu.pc,op));
         CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff);
     }
+
+    // Both operands use the short map, with source encoded before destination.
+    cpu.flags={false,true,true,false,true};
+    auto unchanged=[&] {
+        return !cpu.flags.zero && cpu.flags.carry && cpu.flags.sign &&
+               !cpu.flags.overflow && cpu.flags.auxiliaryCarry==true;
+    };
+    for (Byte op : {0x38,0x39,0x3c,0x2a}) {
+        const bool word=op==0x3c || op==0x2a;
+        const bool exchange=op==0x39 || op==0x2a;
+        cpu.sfr[0x1e]=0x12; cpu.sfr[0x1f]=0x34;
+        cpu.shortRam[0xfe]=0x56; cpu.shortRam[0xff]=0x78;
+        const Byte src=word ? 0x1e : 0x1f, dst=word ? 0xfe : 0xff;
+        CHECK(run({op,src,dst})==Status::ran && cpu.pc==0x103 && unchanged());
+        CHECK(cpu.sfr[0x1e]==(exchange && word ? 0x56 : 0x12));
+        CHECK(cpu.sfr[0x1f]==(exchange ? 0x78 : 0x34));
+        CHECK(cpu.shortRam[0xfe]==(word ? 0x12 : 0x56) && cpu.shortRam[0xff]==0x34);
+        const auto before=cpu.shortRam;
+        CHECK(run({op,dst,dst})==Status::ran && cpu.shortRam==before && unchanged());
+    }
+    cpu.shortRam[0x20]=1; cpu.shortRam[0x21]=0;
+    cpu.sfr[0]=0xff; cpu.sfr[1]=0x7f;
+    CHECK(run({0x3d,0x20,0})==Status::ran && cpu.pc==0x103);
+    CHECK(cpu.sfr[0]==0 && cpu.sfr[1]==0x80 && cpu.flags.overflow && cpu.flags.sign);
+    CHECK(!cpu.flags.carry && !cpu.flags.zero && !cpu.flags.auxiliaryCarry);
+    CHECK(run({0x3e,0x20,0})==Status::ran && cpu.pc==0x103);
+    CHECK(cpu.sfr[0]==0xff && cpu.sfr[1]==0x7f && cpu.flags.overflow && !cpu.flags.sign);
+    CHECK(run({0x3f,0,0x20})==Status::ran && cpu.pc==0x103);
+    CHECK(cpu.flags.carry && cpu.flags.sign && !cpu.flags.zero);
+    CHECK(cpu.shortRam[0x20]==1 && !cpu.shortRam[0x21] && cpu.shortWord(0)==0x7fff);
+    CHECK(run({0x3e,0,0})==Status::ran && cpu.flags.zero && cpu.shortWord(0)==0);
+
+    cpu.flags={false,true,true,false,true};
+    const auto ram=cpu.shortRam, sfr=cpu.sfr;
+    for (Byte op : {0x38,0x39,0x2a,0x3c,0x3d,0x3e,0x3f}) {
+        if (op!=0x38 && op!=0x39) {
+            CHECK(run({op,0xff,0})==Status::unsupported && cpu.pc==0x100);
+            CHECK(run({op,0x20,1})==Status::unsupported && cpu.pc==0x100);
+        }
+        cpu.pc=0xdffe;
+        CHECK(bus.write(cpu.pc,op) && bus.write(0xdfff,0x20));
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe);
+        CHECK(cpu.shortRam==ram && cpu.sfr==sfr && unchanged());
+    }
 }

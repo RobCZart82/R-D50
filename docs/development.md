@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Moves, exchanges and word arithmetic between short addresses
+
+Implemented 38/39, 2A and 3C–3F using the source-first layout in the [78K/III references](sources.md). MOV and XCH preserve flags at both widths. Word arithmetic uses the existing ALU, and CMPW leaves memory intact. Tests cover SFR and RAM boundaries, aliases, overflow, borrow, rejected odd addresses and missing operands. Five C++ programs, eight Python unit tests, two CLI cases and the addressing suite under UBSan passed. No 2.22 boot or audio test was possible here. Next check register and register-pair transfer encodings.
+
 ## 2026-12-27 — Short-address arithmetic and counters
 
 Added INC, DEC and DBNZ on short addresses plus the eight 78–7F byte operations with source-first encoding. The [78K/III references](sources.md) distinguish carry-preserving counters from flag-preserving DBNZ. Tests exercise 6,144 counter cases, both short spaces, aliased operands and incomplete fetches. Five C++ test programs, eight Python unit tests, two CLI cases and the ALU suite under UBSan passed. No 2.22 ROM or Apple Silicon host was available for boot or sound tests. Next check short-address moves and exchanges against the CPU manual.
