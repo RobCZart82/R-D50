@@ -85,6 +85,25 @@ struct Cpu {
             ++pc;
             return Status::ran;
         }
+        if ((*op>=0x1d && *op<=0x1f) || (*op>=0x2d && *op<=0x2f)) {
+            const bool immediate=*op>=0x2d;
+            const auto arg=b.read(Word(pc+1));
+            if (!arg) return Status::unmapped;
+            Word rhs;
+            if (immediate) {
+                const auto high=b.read(Word(pc+2));
+                if (!high) return Status::unmapped;
+                rhs=Word(*arg | (*high << 8));
+            } else {
+                if (*arg & 1) return Status::unsupported;
+                rhs=Word(shortByte(*arg) | (shortByte(*arg+1) << 8));
+            }
+            const auto operation=(*op & 3)==1 ? Flags::WordOp::add :
+                                 (*op & 3)==2 ? Flags::WordOp::sub : Flags::WordOp::compare;
+            setPair(0,flags.applyWord(operation,pair(0),rhs));
+            pc+=immediate ? 3 : 2;
+            return Status::ran;
+        }
         if (*op==0x1a || *op==0x1b || *op==0x1c) { // short word and AX
             auto addr=b.read(pc+1);
             if (!addr) return Status::unmapped;
@@ -132,7 +151,21 @@ struct Cpu {
             const auto arg=b.read(Word(pc+1));
             if (!arg) return Status::unmapped;
             const bool twoRegisters=*op < 0x90; // two byte registers vs A,saddr
-            if (twoRegisters && (*arg & 8)) return Status::unsupported; // word or reserved
+            if (twoRegisters && (*arg & 8)) {
+                if (*arg & 0x10) return Status::unsupported;
+                Flags::WordOp operation;
+                switch (*op) {
+                case 0x88: operation=Flags::WordOp::add; break;
+                case 0x8a: operation=Flags::WordOp::sub; break;
+                case 0x8f: operation=Flags::WordOp::compare; break;
+                default: return Status::unsupported;
+                }
+                const unsigned dst=(*arg >> 5)*2;
+                const Word rhs=pair(pairIndex(*arg));
+                setPair(dst,flags.applyWord(operation,pair(dst),rhs));
+                pc+=2;
+                return Status::ran;
+            }
             auto& dst=registers[twoRegisters ? (*arg >> 4) : 1];
             const Byte src=twoRegisters ? registers[*arg & 7] : shortByte(*arg);
             dst=flags.apply(*op & 7,dst,src);
