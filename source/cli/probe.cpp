@@ -1,12 +1,14 @@
 #include <algorithm>
 #include <charconv>
-#include "cpu.hpp"
+#include "layout_comparison.hpp"
+#include <memory>
 #include <iostream>
 #include <iomanip>
 #include <string_view>
 
 int main(int argc, char** argv) {
     d50::Bus b;
+    bool compareRam=false;
     auto ram=d50::Cpu::RamLayout::flat;
     bool forward=false, retryPending=false;
     std::optional<unsigned> retries, polls;
@@ -55,8 +57,11 @@ int main(int argc, char** argv) {
                 std::cout << "Experimental F8 sequence address=" << std::setw(4)
                           << address << " ignored value=" << std::setw(2) << unsigned(value) << '\n';
             };
+        } else if (arg=="--compare-register-ram") {
+            if (compareRam || ram!=d50::Cpu::RamLayout::flat) return 2;
+            compareRam=true;
         } else if (arg=="--register-ram") {
-            if (ram!=d50::Cpu::RamLayout::flat) return 2;
+            if (compareRam || ram!=d50::Cpu::RamLayout::flat) return 2;
             ram=d50::Cpu::RamLayout::registerBanks;
             std::cout << "Experimental register RAM at FE80-FEFF\n";
         } else if (arg=="--mirror") {
@@ -81,6 +86,8 @@ int main(int argc, char** argv) {
         phase=Phase::followUpRead;
     };
     d50::Cpu cpu(b,ram);
+    std::unique_ptr<d50::LayoutComparison> comparison;
+    if (compareRam) comparison=std::make_unique<d50::LayoutComparison>(b);
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
         const auto start = cpu.pc, stack = cpu.sp;
@@ -88,7 +95,18 @@ int main(int argc, char** argv) {
         const bool followUpStore=phase==Phase::followUpStore;
         const auto expected=b.expectedForward;
         const auto nextStore=b.nextF8Store;
+        const auto mappedResult=comparison ? comparison->step(b) : d50::Status::ran;
         auto result=cpu.step(b);
+        if (comparison) {
+            if (const char* field=comparison->difference(cpu,b,result,mappedResult)) {
+                std::cout << "Register RAM difference step=" << std::dec << i
+                          << " PC=" << std::hex << std::setw(4) << start
+                          << " field=" << field << '\n';
+                comparison.reset();
+            } else if (result!=d50::Status::ran) {
+                std::cout << "Register RAM matched through stop\n";
+            }
+        }
         if (expected && !b.expectedForward) {
             std::cout << (followUpStore ?
                           "Experimental ignored F800 follow-up PC=" :

@@ -289,6 +289,59 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual('Experimental register RAM' in log, bool(extra))
         self.assertEqual(probe(FORWARD + ['--register-ram'] * 2, [], tail)[0], 2)
 
+    def test_register_comparison_finds_transient_change(self):
+        # The write changes inactive RB7 only in the mapped model. Both
+        # executions clear that byte again and would stop identically.
+        tail = [0x40] * 70 + [0x3a, 0x81, 0x73, 0x3a, 0x81, 0, 9, 0xf0, 1, 0xf8]
+        flag = ['--compare-register-ram']
+        baseline, original = probe(FORWARD, [], tail)
+        status, log = probe(FORWARD + flag, [], tail)
+        self.assertEqual(status, baseline)
+        self.assertEqual(status, 1)
+        message = 'Register RAM difference step=72 PC=014e field=registers'
+        self.assertEqual(log.count('Register RAM'), 1)
+        self.assertIn(message, log)
+        self.assertEqual(log.replace(message + '\n', ''), original)
+        for extra in [flag, ['--register-ram']]:
+            self.assertEqual(probe(FORWARD + flag + extra, [])[0], 2)
+            self.assertEqual(probe(FORWARD + extra + flag, [])[0], 2)
+
+    def test_register_comparison_matches_poll_and_retry(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        batch = [byte for i in range(5) for byte in (9, 0xf1, i, 0xf8)]
+        opts = FORWARD + TRACE + ['--f8-retries', '1', '--f9bf-polls', '2',
+                                  '--after-f9bf', '00', '--forward-after-f9bf']
+        tail = (batch + read) * 2 + read + [3, 0xb9, 0xf9, 9, 0xf1, 0, 0xf8] + read
+        baseline, original = probe(opts, [], tail)
+        status, log = probe(opts + ['--compare-register-ram'], [], tail)
+        self.assertEqual(status, baseline)
+        self.assertEqual(status, 1)
+        self.assertIn('data=f9bf read stop=unmapped', log)
+        self.assertEqual(log.count('F800 follow-up'), 1)
+        self.assertEqual(log.count('Register RAM'), 1)
+        self.assertIn('Register RAM matched through stop', log)
+        self.assertEqual(log.replace('Register RAM matched through stop\n', ''), original)
+
+    def test_register_comparison_stop_and_limit(self):
+        opts = FORWARD + ['--compare-register-ram', '--trace-e7']
+        # One E7 event, then an unsupported instruction in both executions.
+        status, log = probe(opts, [], [9, 0xf1, 2, 0xe7, 0xff])
+        self.assertEqual(status, 0)
+        self.assertEqual(log.count('ignored write address=e702'), 1)
+        self.assertIn('Register RAM matched through stop', log)
+        self.assertIn('stop=unsupported', log)
+        status, log = probe(opts, [], [0x14, 0xfe])
+        self.assertEqual(status, 3)
+        self.assertNotIn('matched through stop', log)
+
+    def test_register_comparison_collision(self):
+        # Active C is a transfer destination only in the mapped layout.
+        tail = [0x65, 0xf2, 0xfe, 0xba, 1, 0x15, 0, 9, 0xf0, 1, 0xf8]
+        status, log = probe(FORWARD + ['--compare-register-ram'], [], tail)
+        self.assertEqual(status, 1)
+        self.assertIn('Register RAM difference step=4 PC=010d field=status', log)
+        self.assertIn('data=f801 read stop=unmapped', log)
+
     def test_guards(self):
         self.assertEqual(probe(TRACE, [])[0], 2)
         self.assertIn('data=f9bf read stop=unmapped', probe([], [])[1])
