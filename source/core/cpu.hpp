@@ -60,7 +60,7 @@ struct Cpu {
     explicit Cpu(const Bus& b, RamLayout ram=RamLayout::flat)
         : pc(b.resetVector()), layout(ram) {}
 
-    static constexpr unsigned DE = 12, HL = 14;
+    static constexpr unsigned VP = 8, UP = 10, DE = 12, HL = 14;
     unsigned axIndex() const { return alternate ? 4 : 0; }
     Byte& accumulator() { return registers[axIndex()+1]; }
     Byte& counterC() { return registers[axIndex()+2]; }
@@ -94,6 +94,45 @@ struct Cpu {
         unmappedData=address;
         attemptedWrite=value;
         return false;
+    }
+
+    Status indexed(Bus& b, Byte prefix) {
+        const auto mode=b.read(Word(pc+1));
+        if (!mode) return Status::unmapped;
+        const Byte operation=*mode & 15;
+        const bool memoryDst=*mode & 0x80;
+        // The 78312 lacks the later MOVW/XCHW indexed forms.
+        if (operation<8 && operation!=0 && (operation!=4 || memoryDst))
+            return Status::unsupported;
+
+        const unsigned selector=(*mode>>4) & 7;
+        Word address;
+        unsigned length;
+        if (prefix==0x06) { // Base plus an unsigned byte, including SP.
+            if (selector>=5) return Status::unsupported;
+            const auto displacement=b.read(Word(pc+2));
+            if (!displacement) return Status::unmapped;
+            const Word bases[]={pair(DE),sp,pair(HL),pair(UP),pair(VP)};
+            address=Word(bases[selector]+*displacement);
+            length=3;
+        } else if (prefix==0x17) { // Capture both operands before modifying A.
+            if (selector>=6) return Status::unsupported;
+            const Word base=pair((selector & 1) ? HL : DE);
+            const Word index=selector>=4 ? pair(VP) :
+                             selector>=2 ? counterB() : accumulator();
+            address=Word(base+index);
+            length=2;
+        } else { // 0A, 16-bit immediate plus register.
+            if (selector>=4) return Status::unsupported;
+            const auto lo=b.read(Word(pc+2)), hi=b.read(Word(pc+3));
+            if (!lo || !hi) return Status::unmapped;
+            const Word indices[]={pair(DE),accumulator(),pair(HL),counterB()};
+            address=Word((*lo | (*hi<<8))+indices[selector]);
+            length=4;
+        }
+        if (!indexedByte(b,address,operation,memoryDst)) return Status::unmapped;
+        pc+=length;
+        return Status::ran;
     }
 
     // MOV, XCH and byte ALU. A plain store never reads the destination.
@@ -285,26 +324,7 @@ struct Cpu {
             pc+=2;
             return Status::ran;
         }
-        if (*op==0x0a) {
-            const auto mode=b.read(Word(pc+1));
-            if (!mode) return Status::unmapped;
-            // The 78312 lacks the later MOVW/XCHW indexed forms.
-            const Byte operation=*mode & 15;
-            const bool memoryDst=*mode & 0x80;
-            if ((*mode & 0x40) || (operation<8 && operation!=0 &&
-                                   (operation!=4 || memoryDst)))
-                return Status::unsupported;
-            const auto lo=b.read(Word(pc+2)), hi=b.read(Word(pc+3));
-            if (!lo || !hi) return Status::unmapped;
-            // Capture the index before A or a register-backed byte changes.
-            const Word index=(*mode & 0x10)
-                ? ((*mode & 0x20) ? counterB() : accumulator())
-                : pair((*mode & 0x20) ? HL : DE);
-            const Word address=Word((*lo | (*hi<<8))+index);
-            if (!indexedByte(b,address,operation,memoryDst)) return Status::unmapped;
-            pc+=4;
-            return Status::ran;
-        }
+        if (*op==0x06 || *op==0x0a || *op==0x17) return indexed(b,*op);
         if (*op==0x24 || *op==0x25) { // MOV/XCH r,r or MOVW/XCHW rp,rp
             const auto arg=b.read(Word(pc+1));
             if (!arg) return Status::unmapped;

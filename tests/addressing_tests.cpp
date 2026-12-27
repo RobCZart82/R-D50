@@ -241,19 +241,28 @@ int main() {
     }
     CHECK(cpu.registers==prior && unchanged());
 
-    // Exercise every 0A encoding in both register sets, including the B-indexed
-    // load. Use different indices so a swapped selector cannot pass.
-    for (bool alt : {false,true}) {
+    // The expected offsets below are relative to C000. Keep every base
+    // distinct and exercise both RSS settings, including high-bit indices.
+    for (Byte prefix : {0x0a,0x06,0x17}) for (bool alt : {false,true}) {
         cpu.registers.select(3);
         cpu.alternate=alt;
+        cpu.sp=0xc700;
         for (unsigned mode=0; mode<256; ++mode) {
             cpu.registers.fill(0x55);
-            cpu.setPair(Cpu::DE,0x101);
-            cpu.setPair(Cpu::HL,0x203);
+            cpu.setPair(8,prefix==0x17 ? 0x0300 : 0xc300);
+            cpu.setPair(10,0xc500);
+            cpu.setPair(Cpu::DE,prefix==0x0a ? 0x101 : 0xc101);
+            cpu.setPair(Cpu::HL,prefix==0x0a ? 0x203 : 0xc203);
             cpu.registers[alt ? 5 : 1]=0x82;
             cpu.registers[alt ? 7 : 3]=0xf4;
-            constexpr unsigned offsets[]={0x101,0x82,0x203,0xf4};
-            const unsigned offset=offsets[(mode>>4)&3];
+            constexpr unsigned indexed[]={0x101,0x82,0x203,0xf4};
+            constexpr unsigned displaced[]={0x200,0x7ff,0x302,0x5ff,0x3ff};
+            constexpr unsigned combined[]={0x183,0x285,0x1f5,0x2f7,0x401,0x503};
+            const unsigned selector=(mode>>4)&7;
+            const unsigned count=prefix==0x0a ? 4 : prefix==0x06 ? 5 : 6;
+            const unsigned offset=selector>=count ? 0 :
+                prefix==0x0a ? indexed[selector] :
+                prefix==0x06 ? displaced[selector] : combined[selector];
             bus.work.fill(0);
             bus.work[offset]=0x0f;
             auto expectedRam=bus.work;
@@ -262,7 +271,7 @@ int main() {
             auto expectedFlags=cpu.flags;
             const bool dstMem=mode>=128;
             const unsigned op=mode&15;
-            const bool legal=!(mode&0x40) && (op==0 || (op==4 && !dstMem) || op>=8);
+            const bool legal=selector<count && (op==0 || (op==4 && !dstMem) || op>=8);
             if (legal) {
                 auto& a=expectedRegisters[alt ? 5 : 1];
                 auto& mem=expectedRam[offset];
@@ -272,13 +281,39 @@ int main() {
                 else if (op==4) std::swap(a,mem);
                 else dst=expectedFlags.apply(Byte(op-8),dst,src);
             }
-            CHECK(run({0x0a,Byte(mode),0,0xc0})==(legal ? Status::ran : Status::unsupported));
-            CHECK(cpu.pc==(legal ? 0x104 : 0x100));
+            const auto outcome=run({prefix,Byte(mode),Byte(prefix==0x06 ? 0xff : 0),0xc0});
+            const Word length=prefix==0x0a ? 4 : prefix==0x06 ? 3 : 2;
+            CHECK(outcome==(legal ? Status::ran : Status::unsupported));
+            CHECK(cpu.pc==0x100+(legal ? length : 0) && cpu.sp==0xc700);
             CHECK(cpu.registers==expectedRegisters && bus.work==expectedRam);
             CHECK(cpu.flags.zero==expectedFlags.zero && cpu.flags.carry==expectedFlags.carry);
             CHECK(cpu.flags.sign==expectedFlags.sign && cpu.flags.overflow==expectedFlags.overflow);
             CHECK(cpu.flags.auxiliaryCarry==expectedFlags.auxiliaryCarry);
         }
+    }
+
+    // Read through SP with wraparound and without popping. A truncated
+    // displacement cannot consume an injected sample or change registers.
+    cpu.sp=0xff81;
+    bus.internal[1]=0x27;
+    CHECK(run({0x06,0x10,0x80})==Status::ran && cpu.accumulator()==0x27);
+    CHECK(cpu.sp==0xff81 && unchanged());
+    cpu.sp=0xf9bf;
+    bus.f9bfSample=0x5a;
+    cpu.pc=0xdffe;
+    CHECK(bus.write(cpu.pc,6) && bus.write(0xdfff,0x10));
+    CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdffe && !cpu.unmappedData);
+    CHECK(bus.f9bfSample==0x5a && cpu.accumulator()==0x27 && unchanged());
+    CHECK(run({6,0x10,0})==Status::ran && !bus.f9bfSample && cpu.accumulator()==0x5a);
+    cpu.setPair(Cpu::HL,0xffa7);
+    CHECK(run({0x17,0x10})==Status::ran && cpu.accumulator()==0x27 && unchanged());
+    cpu.setPair(Cpu::DE,0xf7d9);
+    CHECK(run({0x17,0x80})==Status::unmapped && cpu.pc==0x100);
+    CHECK(cpu.unmappedData==0xf800 && cpu.attemptedWrite==0x27 && unchanged());
+    for (Byte prefix : {0x06,0x17}) {
+        cpu.pc=0xdfff;
+        CHECK(bus.write(cpu.pc,prefix));
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff && !cpu.unmappedData);
     }
 
     // Wrap into read-only memory. CMP must not write, and a rejected

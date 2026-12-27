@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Execute base and base-index byte instructions
+
+Added 06 byte displacements from DE, SP, HL, UP and VP and the six 17 register sums. These share the 0A byte operation decoder and preserve its fault reporting. The [addressing references](sources.md) guide the selector order and unsigned byte interpretation. No extra I/O locations are mapped.
+
+The expanded mode test failed on the previous core. It now covers all 256 mode values for each of the three prefixes with RSS clear and set, SP wraparound, truncated operands, an injected F9BF read and a rejected F800 store. Seven C++ suites, fourteen Python tests and twenty-five CLI cases passed on Linux. Addressing and memory also passed under UBSan. No real 2.22 archive was available. Next exercise the register-indirect forms with pointer updates and failed transfers.
+
 ## 2026-12-27 — Bound the AE92 write experiment across four reset traces
 
 Added --ae92-writes N to the probe and tools/compare_polls.py. The optional experiment accepts 1–127 absolute stores from A to F800 at AE92 only in bank 4 after the AE38 poll and successful AE3F follow-up. Both RAM layouts receive the same one-instruction permission. The comparison requires the requested number of writes and compares each poll-adjusted step. AE92 events omit payloads. Normal execution still faults on that access. The store form is a hypothesis pending a local 2.22 check.
