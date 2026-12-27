@@ -5,6 +5,21 @@ namespace d50 {
 using Word = std::uint16_t;
 enum class Status { ran, unsupported, unmapped, stackFault };
 
+// CPU register banks are independent of the external bank selector on Bus.
+class RegisterFile {
+    std::array<Memory<16>,8> banks{};
+    Byte selected=0;
+public:
+    void select(Byte index) { selected=index & 7; }
+    Byte bank() const { return selected; }
+    Byte& operator[](unsigned index) { return banks[selected][index]; }
+    Byte operator[](unsigned index) const { return banks[selected][index]; }
+    void fill(Byte value) { banks[selected].fill(value); }
+    bool operator==(const RegisterFile& other) const {
+        return selected==other.selected && banks==other.banks;
+    }
+};
+
 // Startup subset. SFR writes are latched, without peripheral side effects.
 struct Cpu {
     Word pc, sp = 0;
@@ -14,7 +29,7 @@ struct Cpu {
     std::optional<Word> unmappedData;
     std::optional<Byte> attemptedWrite;
     Memory<256> sfr{}, shortRam{};
-    Memory<16> registers{}; // single bank until PSW selection is implemented
+    RegisterFile registers;
     Byte& shortByte(Byte addr) {
         return addr < 0x20 ? sfr[addr] : shortRam[addr];
     }
@@ -124,7 +139,13 @@ struct Cpu {
         case 6: return bitOperation(b,mode,flags.zero,2);
         case 7: return bitOperation(b,mode,flags.sign,2);
         case 9: return bitOperation(b,mode,interruptsEnabled,2);
-        default: return Status::unsupported; // SUB, bank selection and reserved bits
+        case 12: case 13: case 14: { // RBS0..2 occupy PSWH bits 4..6.
+            Byte high=Byte(registers.bank()<<4);
+            const auto result=bitOperation(b,mode,high,2);
+            if (result==Status::ran) registers.select(high>>4);
+            return result;
+        }
+        default: return Status::unsupported; // SUB, RSS and reserved bits
         }
     }
 
@@ -347,6 +368,11 @@ struct Cpu {
         if (*op == 0x05) {
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
+            if ((*mode & 0xf8)==0xa8) { // SEL RBn, RSS=0
+                registers.select(*mode & 7);
+                pc+=2;
+                return Status::ran;
+            }
             if ((*mode & 0xc8) != 0x48) return Status::unsupported;
             Word target=pair(pairIndex(*mode));
             if (*mode & 0x20) { // BR [rp] and CALL [rp]

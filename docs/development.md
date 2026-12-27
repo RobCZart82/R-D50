@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Select CPU register banks independently of the external window
+
+Implemented SEL RB0 through SEL RB7 in the RSS=0 subset. The eight banks retain their sixteen bytes independently. PSWH bit operations on RBS0..2 use the same selector and commit only after a complete instruction. The [manual and decoder](sources.md) document the distinction between SEL and SEL with ALT. Alternate registers and the internal RAM overlap are still separate work.
+
+The new test failed on the old core. It now checks all 64 bank transitions, RBS reads and toggles, unchanged flags and external mapping, and truncated instructions. Seven C++ suites, twelve Python tests, seventeen CLI cases and the bank suite under UBSan passed on Linux. No local 2.22 archive was available here. The earlier Mac-only AE92 work is outside this branch. Next check register access through FE80–FEFF separately from the flat default.
+
 ## 2026-12-27 — Register shifts, rotations and a local 2.22 checkpoint
 
 Implemented 30/31 byte rotates, rotates through CY and zero-fill byte and word shifts. Zero counts leave flags intact. P/V tracks even parity of the low byte, including for register pairs. The [manual and decoder notes](sources.md) describe the flag and operand conventions. The CPU still does not expose SUB.
