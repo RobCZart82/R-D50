@@ -289,6 +289,22 @@ struct Cpu {
             ++pc;
             return Status::ran;
         }
+        if (*op==0x30 || *op==0x31) { // right / left shift or rotate
+            const auto mode=b.read(Word(pc+1));
+            if (!mode) return Status::unmapped;
+            const auto kind=Flags::Shift(*mode >> 6);
+            const unsigned count=(*mode >> 3) & 7;
+            const bool left=*op==0x31;
+            if (kind==Flags::Shift::logicalWord) {
+                const auto index=pairIndex(*mode);
+                setPair(index,flags.shift(kind,left,count,pair(index)));
+            } else {
+                auto& reg=registers[*mode & 7];
+                reg=Byte(flags.shift(kind,left,count,reg));
+            }
+            pc+=2;
+            return Status::ran;
+        }
         if (*op==0x34 || *op==0x35) { // POP/PUSH register pairs
             auto mask=b.read(pc+1);
             if (!mask) return Status::unmapped;

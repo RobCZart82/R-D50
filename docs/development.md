@@ -2,6 +2,14 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Register shifts, rotations and a local 2.22 checkpoint
+
+Implemented 30/31 byte rotates, rotates through CY and zero-fill byte and word shifts. Zero counts leave flags intact. P/V tracks even parity of the low byte, including for register pairs. The [manual and decoder notes](sources.md) describe the flag and operand conventions. The CPU still does not expose SUB.
+
+The previous core failed the new shift test. The reference checks 16,973,824 combinations of operands and carry. A synthetic probe shifts a second F9BF sample into CY, saves the bit in UF and branches after clearing CY. All seven CTest targets (including 17 CLI cases), twelve Python unit tests and the bit suite under UBSan passed on Apple Silicon.
+
+Before and after the change, tools/compare_polls.py verified the local IC25, IC22 v2.22 and IC30 set. Both reset paths in experimental bank 4 completed the guarded transfer at AE3F and stopped on another F800 write at AE92 after 6,935 or 6,937 instructions with zero or one extra poll. This does not identify a real device response. Next isolate that write in the probe. No VST3 audio test yet.
+
 ## 2026-12-27 — Processor status bit instructions
 
 Added prefix 02 for CY, P/V, UF, AC, Z, S and IE using the shared bit operation handler. CY can now serve as both operands. An unknown AC can be overwritten but cannot drive a branch. IE still only updates a latch. SUB, bank selection and reserved positions remain unsupported. See the [PSW references](sources.md).

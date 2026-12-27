@@ -11,6 +11,35 @@ struct Flags {
     // Unknown at startup and after word arithmetic. Never read as a guessed bit.
     std::optional<bool> auxiliaryCarry{};
 
+    static bool evenParity(Byte value) {
+        value ^= value >> 4;
+        value ^= value >> 2;
+        value ^= value >> 1;
+        return (value & 1)==0;
+    }
+
+    enum class Shift { throughCarry, rotate, logical, logicalWord };
+
+    std::uint16_t shift(Shift kind, bool left, unsigned count, std::uint16_t value) {
+        if (!count) return value;
+        const unsigned top=kind==Shift::logicalWord ? 0x8000 : 0x80;
+        const unsigned mask=2*top-1;
+        for (unsigned i=0; i<count; ++i) {
+            const bool out=(value & (left ? top : 1))!=0;
+            const bool in=kind==Shift::throughCarry ? carry : kind==Shift::rotate && out;
+            value=left ? ((value<<1) | in) & mask : (value>>1) | (in ? top : 0);
+            carry=out;
+        }
+        // P/V uses the low byte even for a register pair.
+        overflow=evenParity(Byte(value));
+        if (kind==Shift::logical || kind==Shift::logicalWord) {
+            auxiliaryCarry=false;
+            sign=(value & top)!=0;
+            zero=value==0;
+        }
+        return value;
+    }
+
     Byte apply(Byte operation, Byte a, Byte b) {
         const int in = (operation==1 || operation==3) && carry;
         Byte result;
@@ -25,11 +54,7 @@ struct Flags {
             overflow = ((a ^ result) & (sub ? (a ^ b) : ~(a ^ b)) & 128) != 0;
         } else {
             result = operation==4 ? a&b : operation==5 ? a^b : a|b;
-            Byte folded=result;
-            folded ^= folded >> 4;
-            folded ^= folded >> 2;
-            folded ^= folded >> 1;
-            overflow = (folded & 1)==0;
+            overflow=evenParity(result);
         }
         zero = result==0;
         sign = result>=128;

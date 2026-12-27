@@ -1,4 +1,5 @@
 #include "cpu.hpp"
+#include <bitset>
 #include <iostream>
 
 #define CHECK(x) do { if (!(x)) { std::cerr << "Failed line " << __LINE__ << '\n'; return 1; } } while (false)
@@ -35,6 +36,52 @@ int main() {
             bus.internal[0x100]=op;
             CHECK(cpu.step(bus)==Status::ran && cpu.pc==0x101);
             CHECK(cpu.flags.carry==(op==0x42 ? !cy : op==0x41) && preserved(cpu.flags));
+        }
+    }
+
+    // Reference rotations use an 8- or 9-bit ring. Shifts use zero fill.
+    for (Byte opcode : {0x30,0x31}) {
+        const bool left=opcode==0x31;
+        cpu.pc=0xdfff;
+        bus.write(cpu.pc,opcode);
+        cpu.setPair(0,0xaced);
+        cpu.flags={true,true,false,true};
+        CHECK(cpu.step(bus)==Status::unmapped && cpu.pc==0xdfff);
+        CHECK(cpu.pair(0)==0xaced && cpu.flags.carry && preserved(cpu.flags));
+        bus.internal[0x100]=opcode;
+        for (unsigned mode=0; mode<256; ++mode) {
+            bus.internal[0x101]=Byte(mode);
+            const unsigned kind=mode>>6, n=(mode>>3)&7, code=mode&7;
+            const bool word=kind==3;
+            const unsigned index=word ? (code%2)*8+(code/2)*2 : code;
+            const unsigned width=word ? 16 : 8;
+            const unsigned limit=1u<<width;
+            for (unsigned value=0; value<limit; ++value) for (bool cy : {false,true}) {
+                cpu.pc=0x100;
+                cpu.registers.fill(0xa5);
+                cpu.registers[index]=Byte(value);
+                if (word) cpu.registers[index+1]=Byte(value>>8);
+                auto expectedRegisters=cpu.registers;
+                cpu.flags={cy,cy,!cy,!cy,true};
+                cpu.userFlag=cpu.interruptsEnabled=true;
+                CHECK(cpu.step(bus)==Status::ran && cpu.pc==0x102);
+                const unsigned bits=kind==0 ? 9 : width;
+                const unsigned ring=value | (kind==0 && cy ? 256u : 0u);
+                unsigned shifted=left ? ring<<n : ring>>n;
+                if (kind<2) shifted|=left ? ring>>(bits-n) : ring<<(bits-n);
+                const unsigned result=shifted & (limit-1);
+                expectedRegisters[index]=Byte(result);
+                if (word) expectedRegisters[index+1]=Byte(result>>8);
+                CHECK(cpu.registers==expectedRegisters);
+                const bool out=n ? bool(value & (1u<<(left ? width-n : n-1))) : cy;
+                CHECK(cpu.flags.carry==out);
+                CHECK(cpu.flags.overflow==(n ? std::bitset<8>(result).count()%2==0 : !cy));
+                const bool shift=n && kind>=2;
+                CHECK(cpu.flags.auxiliaryCarry==!shift);
+                CHECK(cpu.flags.sign==(shift ? result>=limit/2 : !cy));
+                CHECK(cpu.flags.zero==(shift ? result==0 : cy));
+                CHECK(cpu.userFlag && cpu.interruptsEnabled);
+            }
         }
     }
 
