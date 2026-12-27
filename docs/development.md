@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Correct the shared parity and overflow bit
+
+AND, XOR and OR now set P/V from even parity while preserving carry. The [Renesas tables](sources.md) in Appendix A identify the logical operations and BPE/BPO aliases. The regression test failed before the fix and passed afterward across 393,216 logical cases. A short program also verifies arithmetic replacing parity before the next branch. Five C++ test programs, eight Python unit tests and two CLI cases passed. Next extend arithmetic to word operands.
+
 ## 2026-12-27 — Signed and unsigned comparison branches
 
 Added 07 F8–FD (BLT, BGE, BLE, BGT, BNH and BH). Audited the encoding and conditions against the [MAME decoder and Renesas Appendix A](sources.md). All 393,216 synthetic CMP/branch combinations matched integer comparisons. Offset limits, missing bytes and adjacent unsupported forms were also exercised. Five C++ test programs, eight Python unit tests, two CLI cases and the ALU suite under UBSan passed. No firmware boot or audio measurement was possible here. Next audit shared parity/overflow flag behavior after logical operations before relying on branches outside arithmetic.
