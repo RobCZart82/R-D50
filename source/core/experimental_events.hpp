@@ -20,6 +20,16 @@ struct PcmEvent {
         }
         return false;
     }
+
+    // Caller validates the complete block before dispatch.
+    void apply(PcmVoice& voice) const noexcept {
+        switch (kind) {
+        case PcmEvent::Kind::start: voice.start(region,wordsPerFrame); break;
+        case PcmEvent::Kind::rate: voice.setRate(wordsPerFrame); break;
+        case PcmEvent::Kind::release: voice.release(); break;
+        case PcmEvent::Kind::stop: voice.stop(); break;
+        }
+    }
 };
 
 // The caller owns both buffers. Reject malformed or unsorted lists without
@@ -40,12 +50,7 @@ inline bool renderEvents(PcmVoice& voice, const Bus& bus, const PcmDecoder& deco
         if (cursor<event.frame)
             voice.render(bus,decoder,out+cursor,event.frame-cursor);
         cursor=event.frame;
-        switch (event.kind) {
-        case PcmEvent::Kind::start: voice.start(event.region,event.wordsPerFrame); break;
-        case PcmEvent::Kind::rate: voice.setRate(event.wordsPerFrame); break;
-        case PcmEvent::Kind::release: voice.release(); break;
-        case PcmEvent::Kind::stop: voice.stop(); break;
-        }
+        event.apply(voice);
     }
     return cursor==frames || voice.render(bus,decoder,out+cursor,frames-cursor);
 }
