@@ -1,3 +1,4 @@
+#include "experimental_f8.hpp"
 #include <algorithm>
 #include <charconv>
 #include "layout_comparison.hpp"
@@ -34,13 +35,7 @@ int main(int argc, char** argv) {
     d50::Bus b;
     bool compareRam=false, traceIo=false;
     auto ram=d50::Cpu::RamLayout::flat;
-    bool forward=false, retryPending=false;
-    std::optional<unsigned> retries, polls;
-    std::optional<d50::Byte> secondSample, afterSample;
-    bool forwardAfter=false, reachedAE3F=false;
-    unsigned ae92Remaining=0;
-    enum class Phase { idle, finalStatus, followUpRead, bitTest, followUpStore };
-    Phase phase=Phase::idle;
+    d50::experimental::F8Options options;
     auto read = [](auto& block) {
         return bool(std::cin.read(reinterpret_cast<char*>(block.data()), block.size()));
     };
@@ -60,7 +55,7 @@ int main(int argc, char** argv) {
         } else if ((arg=="--f9bf" || arg=="--second-f9bf" || arg=="--after-f9bf") && ++i<argc) {
             std::string_view hex(argv[i]);
             auto& slot=arg=="--f9bf" ? b.f9bfSample :
-                       arg=="--second-f9bf" ? secondSample : afterSample;
+                       arg=="--second-f9bf" ? options.secondSample : options.afterSample;
             if (hex.size()!=2 || slot) return 2;
             unsigned value=0;
             const auto end=hex.data()+hex.size();
@@ -70,19 +65,19 @@ int main(int argc, char** argv) {
             std::cout << "Experimental sample " << arg << " requested: " << hex << '\n';
         } else if ((arg=="--f8-retries" || arg=="--f9bf-polls") && ++i<argc) {
             std::string_view count(argv[i]);
-            auto& slot=arg=="--f8-retries" ? retries : polls;
+            auto& slot=arg=="--f8-retries" ? options.retries : options.polls;
             if (slot || count.size()!=1 || count[0]<'0' || count[0]>'8') return 2;
             slot=count[0]-'0';
         } else if (arg=="--ae92-writes" && ++i<argc) {
             const std::string_view count(argv[i]);
-            if (ae92Remaining || count.empty() || count.front()=='0') return 2;
+            if (options.ae92Remaining || count.empty() || count.front()=='0') return 2;
             const auto end=count.data()+count.size();
-            const auto parsed=std::from_chars(count.data(),end,ae92Remaining);
-            if (parsed.ec!=std::errc{} || parsed.ptr!=end || ae92Remaining>127) return 2;
+            const auto parsed=std::from_chars(count.data(),end,options.ae92Remaining);
+            if (parsed.ec!=std::errc{} || parsed.ptr!=end || options.ae92Remaining>127) return 2;
         } else if (arg=="--forward-f9bf") {
-            forward=true;
+            options.forward=true;
         } else if (arg=="--forward-after-f9bf") {
-            forwardAfter=true;
+            options.forwardAfter=true;
         } else if (arg=="--trace-f8-sequence") {
             b.tracePostForward = [](std::uint16_t address, d50::Byte value) {
                 std::cout << "Experimental F8 sequence address=" << std::setw(4)
@@ -107,19 +102,8 @@ int main(int argc, char** argv) {
             std::cout << "Forced bank (experimental): " << bank << '\n';
         } else return 2;
     }
-    if (ae92Remaining && (!forwardAfter || b.bank!=4)) return 2;
-    if ((forwardAfter || polls) && !afterSample) return 2;
-    if (afterSample && !retries) return 2;
-    if (retries && (secondSample || !b.tracePostForward)) return 2;
-    if (secondSample && !b.tracePostForward) return 2;
-    if (b.tracePostForward && !forward) return 2;
-    if (forward && !b.f9bfSample) return 2;
-    unsigned remainingPolls=polls.value_or(0);
-    d50::Word pollSite=0;
-    auto armFollowUp=[&] {
-        b.f9bfSample=remainingPolls ? d50::Byte{2} : *afterSample;
-        phase=Phase::followUpRead;
-    };
+    auto session=d50::experimental::F8Session::create(b,options);
+    if (!session) return 2;
     IoTimeline timeline;
     d50::Cpu cpu(b,ram);
     if (traceIo) cpu.observer=&timeline;
@@ -128,109 +112,39 @@ int main(int argc, char** argv) {
     std::cout << std::hex << std::setfill('0');
     for (unsigned i=0;i<65536;++i) {
         const auto start = cpu.pc, stack = cpu.sp;
-        const auto sample=b.f9bfSample;
-        const bool followUpStore=phase==Phase::followUpStore;
-        // Reuse the one-instruction sink only for MOV !F800,A at this PC.
-        // LayoutComparison copies the permission before either CPU runs.
-        const bool atAE92=ae92Remaining && reachedAE3F && start==0xae92 &&
-            b.read(start)==0x09 && b.read(start+1)==0xf1 &&
-            b.read(start+2)==0 && b.read(start+3)==0xf8;
-        if (atAE92) b.expectedForward=cpu.accumulator();
-        const auto expected=b.expectedForward;
-        const auto nextStore=b.nextF8Store;
-        const auto mappedResult=comparison ? comparison->step(b) : d50::Status::ran;
-        if (traceIo) {
-            timeline.step=i;
-            timeline.pc=start;
-        }
-        auto result=cpu.step(b);
-        if (comparison) {
-            if (const char* field=comparison->difference(cpu,b,result,mappedResult)) {
-                std::cout << "Register RAM difference step=" << std::dec << i
-                          << " PC=" << std::hex << std::setw(4) << start
-                          << " field=" << field << '\n';
-                comparison.reset();
-            } else if (result!=d50::Status::ran) {
-                std::cout << "Register RAM matched through stop\n";
+        const auto report=session->step(cpu,b,[&] {
+            const auto mappedResult=comparison ? comparison->step(b) : d50::Status::ran;
+            if (traceIo) {
+                timeline.step=i;
+                timeline.pc=start;
             }
-        }
-        if (atAE92 && !b.expectedForward && result==d50::Status::ran) {
-            --ae92Remaining;
+            auto result=cpu.step(b);
+            if (comparison) {
+                if (const char* field=comparison->difference(cpu,b,result,mappedResult)) {
+                    std::cout << "Register RAM difference step=" << std::dec << i
+                              << " PC=" << std::hex << std::setw(4) << start
+                              << " field=" << field << '\n';
+                    comparison.reset();
+                } else if (result!=d50::Status::ran) {
+                    std::cout << "Register RAM matched through stop\n";
+                }
+            }
+            return result;
+        });
+        const auto result=report.status;
+        using Transfer=d50::experimental::F8Step::Transfer;
+        if (report.transfer==Transfer::ae92) {
             std::cout << "Experimental AE92 ignored F800 write step=" << std::dec << i
                       << std::hex << '\n';
-        } else if (expected && !b.expectedForward) {
-            if (followUpStore && result==d50::Status::ran && pollSite==0xae38 && start==0xae3f)
-                reachedAE3F=true;
-            std::cout << (followUpStore ?
+        } else if (report.forwarded) {
+            std::cout << (report.transfer==Transfer::followUp ?
                           "Experimental ignored F800 follow-up PC=" :
                           "Experimental ignored F800 transfer PC=") << std::setw(4)
-                      << start << " value=" << std::setw(2) << unsigned(*expected) << '\n';
-            if (!followUpStore && b.tracePostForward && result==d50::Status::ran) b.nextF8Store=0xf800;
+                      << start << " value=" << std::setw(2) << unsigned(*report.forwarded) << '\n';
         }
-        b.expectedForward.reset();
-        const bool consumed=sample && !b.f9bfSample;
-        if (forward && consumed) {
-            b.expectedForward=sample;
-            forward=false;
-        }
-        // Keep the experiment in the probe. Only the absolute read, BT A.1
-        // and matching absolute store may use the follow-up transfer.
-        if (result==d50::Status::ran) {
-            switch (phase) {
-            case Phase::finalStatus:
-                if (consumed) armFollowUp();
-                break;
-            case Phase::followUpRead:
-                if (consumed) {
-                    const bool absolute=b.read(start)==0x09 && b.read(d50::Word(start+1))==0xf0;
-                    pollSite=start;
-                    const bool allowStore=forwardAfter && !(*sample & 2);
-                    phase=absolute && (remainingPolls || allowStore) ? Phase::bitTest : Phase::idle;
-                }
-                break;
-            case Phase::bitTest:
-                phase=Phase::idle;
-                if (b.read(start)!=0x03 || b.read(d50::Word(start+1))!=0xb9) break;
-                if (remainingPolls) {
-                    // Only the observed return to the same absolute read can repeat.
-                    if (cpu.pc!=pollSite) break;
-                    --remainingPolls;
-                    armFollowUp();
-                } else if (cpu.pc==d50::Word(start+3) && b.read(cpu.pc)==0x09 &&
-                           b.read(d50::Word(cpu.pc+1))==0xf1) {
-                    b.expectedForward=afterSample;
-                    phase=Phase::followUpStore;
-                }
-                break;
-            case Phase::followUpStore:
-                phase=Phase::idle;
-                break;
-            case Phase::idle:
-                break;
-            }
-        }
-        // A retry starts only after the firmware consumes the simulated status.
-        if (retryPending && consumed && result==d50::Status::ran) {
-            b.nextF8Store=0xf800;
-            retryPending=false;
-        }
-        if (nextStore==0xf804 && !b.nextF8Store && result==d50::Status::ran) {
-            if (retries) {
-                retryPending=*retries>0;
-                b.f9bfSample=retryPending ? 1 : 0;
-                if (retryPending) --*retries;
-                else {
-                    if (afterSample) phase=Phase::finalStatus;
-                    retries.reset();
-                }
-            } else if (secondSample) {
-                b.f9bfSample=secondSample;
-                secondSample.reset();
-            }
-        }
-        if (consumed)
+        if (report.sample)
             std::cout << "Injected F9BF read PC=" << std::setw(4) << start
-                      << " value=" << std::setw(2) << unsigned(*sample) << '\n';
+                      << " value=" << std::setw(2) << unsigned(*report.sample) << '\n';
         if (i>=64 && result==d50::Status::ran) continue;
         std::cout << "PC=" << std::setw(4) << start << " SP=" << std::setw(4) << stack;
         if (result!=d50::Status::ran) {

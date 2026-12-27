@@ -164,6 +164,41 @@ class SequenceTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn(f'data={target} read stop=unmapped', log)
 
+    def test_block_store_completes_sequence(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        args = FORWARD + TRACE + ['--compare-register-ram']
+        # Any prefix of scalar writes, then MOVM or MOVBK up to F804.
+        for mode in (0, 0x20):
+            for prefix in range(5):
+                stores = [(i, i) for i in range(prefix)]
+                block = [0x65, prefix, 0xf8, 0x67, 0, 0xc0, 0xba, 5-prefix, 0x15, mode]
+                status, log = probe(args + ['--second-f9bf', 'a4'], stores, block + read*2)
+                self.assertEqual(status, 1)
+                self.assertEqual(log.count('F8 sequence'), 5)
+                self.assertEqual(injected_samples(log), ['00', 'a4'])
+                self.assertIn('Register RAM matched through stop', log)
+                self.assertIn('data=f9bf read stop=unmapped', log)
+
+    def test_block_retries_require_success_and_status_read(self):
+        read = [9, 0xf0, 0xbf, 0xf9]
+        args = FORWARD + TRACE + ['--f8-retries', '1']
+        batch = [0x65, 0, 0xf8, 0xba, 5, 0x15, 0]
+        status, log = probe(args, [], (batch + read)*2 + batch)
+        self.assertEqual(status, 1)
+        self.assertEqual(log.count('F8 sequence'), 10)
+        self.assertEqual(injected_samples(log), ['00', '01', '00'])
+        self.assertIn('data=f800 write=00 stop=unmapped', log)
+        for count, stop in [(4, 'data=f9bf read'), (6, 'data=f805 write=00')]:
+            partial = batch.copy()
+            partial[4] = count
+            status, log = probe(args, [], partial + read)
+            self.assertEqual(status, 1)
+            self.assertEqual(injected_samples(log), ['00'])
+            self.assertIn(stop + ' stop=unmapped', log)
+        status, log = probe(args, [], batch*2)
+        self.assertEqual(status, 1)
+        self.assertIn('data=f800 write=00 stop=unmapped', log)
+
     def test_bounded_retries(self):
         read = [9, 0xf0, 0xbf, 0xf9]
         batch = [byte for i in range(5) for byte in (9, 0xf1, i, 0xf8)]
