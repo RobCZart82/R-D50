@@ -94,7 +94,7 @@ int main() {
             const bool cy=index==0 ? bit : initial;
             cpu.pc=0x100;
             cpu.flags={bit,cy,bit,bit,bit};
-            cpu.userFlag=cpu.interruptsEnabled=bit;
+            cpu.alternate=cpu.userFlag=cpu.interruptsEnabled=bit;
             const Byte bank=bit ? 7 : 0;
             cpu.registers.select(bank);
             const bool rbs=index>=12 && index<=14;
@@ -102,7 +102,7 @@ int main() {
             bus.internal[0x102]=Byte(disp);
             const auto status=cpu.step(bus);
             const bool supported=(index==0 || index==2 || index==3 || index==4 ||
-                                  index==6 || index==7 || index==9 || rbs) && op<14;
+                                  index==5 || index==6 || index==7 || index==9 || rbs) && op<14;
             CHECK(status==(supported ? Status::ran : Status::unsupported));
             const bool carry[]={bit, cy, cy && bit, cy && !bit, cy || bit,
                                 cy || !bit, cy!=bit};
@@ -113,6 +113,7 @@ int main() {
                                     index==0 ? result : cy));
             const unsigned change=rbs && result!=bit ? 1u<<(index-12) : 0;
             CHECK(cpu.registers.bank()==(bank ^ change));
+            CHECK(cpu.alternate==(index==5 ? result : bit));
             CHECK(cpu.userFlag==(index==3 ? result : bit));
             CHECK(cpu.flags.overflow==(index==2 ? result : bit));
             CHECK(cpu.flags.auxiliaryCarry==(index==4 ? result : bit));
@@ -124,6 +125,7 @@ int main() {
         }
     }
 
+    cpu.alternate=false;
     // Unknown AC can be assigned but cannot supply an operand.
     for (unsigned op=0; op<16; ++op) {
         cpu.pc=0x100;
