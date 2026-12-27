@@ -60,6 +60,12 @@ Alternatively, use `--f8-retries 1` instead of `--second-f9bf`. The probe suppli
 
 To trace one later transfer, append `--f8-retries 0 --after-f9bf 00 --forward-after-f9bf` to the sequence command. This requires an absolute read of 0xF9BF with bit 1 clear, a BT A.1 that falls through and an immediate absolute store of the same byte to 0xF800. The probe logs and discards that store once. It does not reopen the five-write sequence.
 
+Use `--f9bf-polls N` with `--after-f9bf` to test 0–8 extra reads independently of write retries. Each extra read supplies 02. Another sample is available only if the next BT A.1 returns to the same absolute read. After N returns the probe supplies the requested final byte once, even if its bit 1 remains set. The example below exercises one return and enables the matching store. Compare it with `--f9bf-polls 0` using the same reset mode.
+
+```sh
+python3 tools/check.py /path/to/d50.zip --bank 4 --trace-f8-init --f9bf 5a --forward-f9bf --trace-f8-sequence --f8-retries 0 --f9bf-polls 1 --after-f9bf 00 --forward-after-f9bf
+```
+
 See [development log](docs/development.md) for limitations and milestones.
 
 The probe prints the first 64 steps and the stopping point. It exits after at most 65,536 instructions. Version 0.5.0 stops at the unselected bank window (0xADD5). Append `--bank 4` to either command to test a fixed bank. This exposes an unmapped data write at 0xE702. Banks 0–7 are diagnostic overrides. The probe returns 1 for an unmapped access or stack fault, 2 for invalid probe input and 3 for the step limit.
