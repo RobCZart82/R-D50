@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Schedule stereo PCM events from absolute ticks
+
+Added a fixed-capacity queue for absolute timestamps. The caller supplies both clock and sample rates. Integer conversion selects the first eligible frame without accumulating block rounding. Start and rate commands use source words per second. Reset clears playback and pending events. The test harness replays synthetic CPU writes at explicit timestamps and checks both channels against the mono reference. These times and addresses do not establish device behavior.
+
+Tests cover 44.1, 48 and 96 kHz, block splits, ordering, queue wrap and overflow, retry after a rejected render, reset and 64-bit time limits. Twelve C++ suites, nineteen Python tests and thirty-two CLI cases passed on Linux. Five PCM suites passed ASan and UBSan with leak detection disabled. A separate local comparison matched 100,000 conversions against 128-bit arithmetic. Next measure the four 2.22 reset paths on the ROM-equipped Mac before connecting hardware writes to audio. No firmware or REAPER run was available here.
+
 ## 2026-12-27 — Mix independent PCM voices into stereo blocks
 
 Added an experimental fixed-size voice bank with per-start stereo gains. Mono and stereo renderers share event dispatch. The mixer validates all commands before touching either channel or any voice and sums into caller-owned planes without heap allocation. Slot count and levels are explicit test inputs. No CPU or hardware interpretation changed.

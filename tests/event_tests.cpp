@@ -1,5 +1,5 @@
 #include "cpu.hpp"
-#include "experimental_events.hpp"
+#include "experimental_clock.hpp"
 #include <algorithm>
 #include <array>
 #include <iostream>
@@ -87,6 +87,18 @@ int main() {
         CHECK(out[4]==(stride==1 ? -1.0f : 1.0f));
         CHECK(out[5]==(stride==1 ? -0.5f : -1.0f));
         CHECK(!fromCpu.active());
+        // Replay the same synthetic stores at 41 and 121 microseconds.
+        // At 48 kHz their first eligible frames are 2 and 6.
+        ClockedMixer<1,2> stereo;
+        CHECK(stereo.prepare(1000000,48000));
+        CHECK(stereo.schedule({41,0,captured[0].kind,captured[0].region,
+                               48000*captured[0].wordsPerFrame,0.5f,1}));
+        CHECK(stereo.schedule({121,0,captured[1].kind}));
+        std::array<float,8> left{},right{};
+        CHECK(stereo.render(bus,decoder,left.data(),right.data(),6));
+        CHECK(stereo.render(bus,decoder,left.data()+6,right.data()+6,2));
+        for (unsigned i=0; i<8; ++i)
+            CHECK(left[i]==out[i]*0.5f && right[i]==out[i]);
         bus.nextF8Store.reset();
     }
 }

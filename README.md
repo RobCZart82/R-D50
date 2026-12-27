@@ -23,7 +23,9 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 
 [The stereo mixer](source/core/experimental_mixer.hpp) assigns events to a caller-selected number of slots. Each start sets linear left and right gains in the range 0 to 1. Retriggering a slot replaces that voice. Render into two non-overlapping float buffers and reserve headroom for the unclipped sum. A reset silences all slots. The mixer uses a fixed scratch buffer regardless of block length.
 
-The [integration test](tests/event_tests.cpp) connects synthetic CPU writes to these events using a test-only mapping and explicit frame offsets. It checks the data path without assigning real sound functions to F800 or F801. The regular CPU probe never starts a voice.
+[The clocked mixer](source/core/experimental_clock.hpp) accepts absolute ticks since reset. Call `prepare(clockHz, outputHz)` before scheduling, then submit events in tick order on the rendering thread. Supply source words per second for starts and rate changes. Events take effect on the first frame at or after their timestamp, preserving submission order. A full queue, late timestamp or invalid command returns false. Reset clears pending events and voices and restarts the time axis. The clock is an explicit input. Instruction counts do not establish device timing.
+
+The [integration test](tests/event_tests.cpp) connects synthetic CPU writes to these events using a test-only mapping and compares mono output with a timestamped stereo replay. It checks the data path without assigning real sound functions to F800 or F801. The regular CPU probe never starts a voice.
 
 ## Build and test
 
