@@ -195,9 +195,17 @@ struct Cpu {
         if (*op == 0x05) {
             const auto mode=b.read(Word(pc+1));
             if (!mode) return Status::unmapped;
-            // Accept only BR rp and CALL rp. [rp] requires a separate data read.
-            if ((*mode & 0xe8) != 0x48) return Status::unsupported;
-            const Word target=pair(pairIndex(*mode));
+            if ((*mode & 0xc8) != 0x48) return Status::unsupported;
+            Word target=pair(pairIndex(*mode));
+            if (*mode & 0x20) { // BR [rp] and CALL [rp]
+                // Resolve both bytes before touching the return stack.
+                const Word highAddress=Word(target+1);
+                const auto low=load(b,target);
+                if (!low) { unmappedData=target; return Status::unmapped; }
+                const auto high=load(b,highAddress);
+                if (!high) { unmappedData=highAddress; return Status::unmapped; }
+                target=Word(*low | (*high << 8));
+            }
             if (*mode & 0x10) return call(b,target,Word(pc+2));
             pc=target;
             return Status::ran;
