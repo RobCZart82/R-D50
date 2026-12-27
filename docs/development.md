@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-27 — Record ordered external data accesses without payloads
+
+Added an optional CPU observer and --io-timeline on the probe. It reports high external data reads and writes, including rejected operations, on standard error. Each record includes the instruction step and PC. The observer never receives data bytes and grants no access. The register RAM comparison emits only the primary trace. The 1024-record limit has an explicit truncation flag.
+
+The new CLI test failed on the previous probe. Tests cover a late F9BF read, forwarded F800 store, unchanged standard output, an ordered three-access MOVM with a rejected final store and both sides of the record limit. Ten C++ suites, sixteen Python tests and thirty CLI cases passed on Linux. CLI tests passed ASan and UBSan with leak detection disabled. No local 2.22 ROM or REAPER run was available. Next compare these instruction sequences across both resets and poll counts without assuming device timing.
+
 ## 2026-12-27 — Apply PCM commands at frame offsets and test the CPU data path
 
 Added an allocation-free block renderer for ordered start, rate, release and stop commands. The renderer validates the entire event list first, preserves input order at equal offsets and applies each command before its target frame. The integration test runs synthetic CPU instructions that read F9BF and write F800 and F801. Only the test assigns commands and frame offsets to those stores. The default bus still rejects the unarmed write.

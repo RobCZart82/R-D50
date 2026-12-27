@@ -77,11 +77,21 @@ struct Cpu {
         registers[index+1] = Byte(value >> 8);
     }
 
+    // Optional metadata sink for high external data accesses only.
+    // The caller owns the observer. No payload or permission passes through it.
+    struct IoObserver {
+        virtual void access(Word address, bool write, bool accepted)=0;
+    protected:
+        ~IoObserver()=default;
+    };
+    IoObserver* observer=nullptr;
+
     // FE00..FEFF is internal data RAM. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
     std::optional<Byte> load(Bus& b, Word address) {
         if ((address >> 8)==0xfe) return internalByte(Byte(address));
         const auto value=b.readData(address);
+        if (observer && address>=0xe000) observer->access(address,false,value.has_value());
         if (!value) unmappedData=address;
         return value;
     }
@@ -90,7 +100,9 @@ struct Cpu {
             internalByte(Byte(address))=value;
             return true;
         }
-        if (b.write(address,value)) return true;
+        const bool accepted=b.write(address,value);
+        if (observer && address>=0xe000) observer->access(address,true,accepted);
+        if (accepted) return true;
         unmappedData=address;
         attemptedWrite=value;
         return false;
