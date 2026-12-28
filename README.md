@@ -49,8 +49,10 @@ This separate instrument auditions a manually selected IC30 range only after the
 2. With REAPER closed, run the following command from the repository root using a private archive supported by `tools/check.py`. The three numbers select the required write count, first IC30 word and length in words. The example uses an arbitrary region, with no known patch association.
 
 ```sh
-python3 tools/prepare_checkpoint.py /path/to/d50.zip 1 0 16384
+python3 tools/prepare_checkpoint.py /path/to/d50.zip 1 0 16384 --verify
 ```
+
+With `--verify`, the helper passes the exact candidate bytes to `build/probe --check-audition` over standard input before writing. The probe loads the same instrument as the VST3 and plays the entire region in memory at 48 kHz on note 69. It checks finite matching channels, gain bounds, variation and final silence. Failure leaves an existing input untouched, even with `--replace`. A varying signal can still be quiet or contain noise. This check is optional and does not load REAPER.
 
 3. The helper verifies the chip identities and writes a private copy of the ROMs and selection to `~/Library/Application Support/R-D50/checkpoint.bin`. Keep this file local. It is not part of the plug-in, project state or build. Use `--replace` to change the selection. All instances use this location on initialization. A missing, truncated or incompatible input can cause the host scan to fail. The plug-in checks structure and execution, while chip identity checks are done by the helper.
 4. Extract `R-D50-Checkpoint-arm64.zip` from the [latest successful Core push](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush), or add `--checkpoint` to the local build command below. The macOS development bundle is ad hoc signed and has no notarization. Copy only `R-D50 Checkpoint.vst3` into `~/Library/Audio/Plug-Ins/VST3/` and rescan in native REAPER.

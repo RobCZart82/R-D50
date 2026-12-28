@@ -2,6 +2,16 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Verify the private input before replacing a working selection
+
+Added an optional --verify switch to the preparation helper. Send the exact bytes to the local probe before any destination changes. Require a successful exit and the varying-signal report. Tests check timeout, unexpected output, constant regions, load failures and successful replacement. A separate local integration run with the compiled probe and synthetic input preserved the previous file on both failure paths.
+
+Sixteen C++ suites, twenty-seven Python tests, thirty-nine CLI cases and twelve Linux VST3 combinations passed. The checkpoint instrument also passed ASan and UBSan with leak checks off. No local D-50 archive or REAPER instance was available. The preflight tests sample playback only, with the CPU halted at the checkpoint.
+
+## 2026-12-28 — Render the complete candidate input before a host scan
+
+Added probe --check-audition for the packed Checkpoint stream. Run the same instrument loader and play note 69 at 48 kHz through the full selected region, checking both channels, gain, variation and termination. Only a summary leaves the process. The regression initially failed on the previous probe. Tests cover a final-word change, 128-frame boundaries, the maximum region, an unreachable store and truncated input. All thirty-nine CLI cases also passed ASan and UBSan with leak checks off.
+
 ## 2026-12-28 — Build and load R-D50 Checkpoint as a separate VST3
 
 Added a distinct component ID, bundle identifier and build switch. The private preparation tool checks the user's ZIP through the existing loader and creates a user-only file outside the bundle. During initialization the module requires a successful bounded CPU checkpoint. After that, MIDI plays the selected window directly. The original diagnostic remains independent. The macOS workflow now tests and packages each module separately with synthetic data only.
