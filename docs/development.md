@@ -12,6 +12,18 @@ Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
 
+## 2026-12-28 — Check AE9C sources across reset and poll variants
+
+Added --compare-ae92-sources for 2–127 stores. Compare each payload and its latest paired load across internal and mirrored resets with zero and one extra poll. Only the first store may be unpaired. A successful comparison means the paths agree, even when each one changes the accumulator before storing. Only aggregate counts and logical addresses leave the probe.
+
+The new test failed on the old command line. It demonstrates equal payloads masking different addresses, different instruction gaps and overwritten inputs. All 16 C++ suites, 27 Python unit tests, 45 probe cases and 12 Linux host combinations passed. The probe suite also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. Next run the private comparison before assigning a role to the writes.
+
+## 2026-12-28 — Trace the effective AE9C address before a guarded AE92 store
+
+Shared the CPU's 0A effective address calculation with the offline probe. The latest accepted continuation store reports a logical source address and the number of completed intervening instructions when paired. The trace never reads the data operand a second time. No additional memory access is accepted by the bus.
+
+The new test failed on the previous probe. All 44 probe cases passed after the change, including register bank 2 with RSS set, 16-bit wrap to zero, internal RAM, a rejected F800 read and an unfinished pair. An address match alone cannot establish data flow or board decoding.
+
 ## 2026-12-28 — Keep dense VST3 note blocks audible
 
 The old wrapper muted the whole block on note 257. Both monophonic instruments now render up to each note timestamp and apply the final same-frame action in host order. Matching uses pitch, channel and note ID. A same-frame start followed by a matching stop also cuts off an older voice. The wrapper uses constant event storage and accepts up to 16384 host events per block. Invalid ordering or a larger list still clears the entire block and resets playback. This reduction relies on immediate stops and must be revisited for polyphony or firmware MIDI delivery.
