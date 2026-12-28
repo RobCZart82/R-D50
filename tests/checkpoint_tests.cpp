@@ -35,6 +35,35 @@ int main() {
         return synth.load(input);
     };
     const auto data=fixture();
+    // Preserve the work RAM, CPU and session at the first accepted write.
+    // The following branch back to the same site gets no extra permission.
+    auto loop=data;
+    constexpr auto base=15+8192;
+    const Byte tail[]={0xb9,0x71,9,0xf1,0x12,0xc0,0x2c,0x92,0xae};
+    loop.replace(base+0xae96,sizeof tail,reinterpret_cast<const char*>(tail),sizeof tail);
+    std::istringstream input(loop);
+    CheckpointExecution execution;
+    CHECK(!execution.step() && !execution.cpu());
+    CHECK(execution.load(input) && execution.cpu()->pc==0xae96);
+    CHECK(execution.steps()==14 && execution.writes()==1);
+    CHECK(execution.step()->status==Status::ran && execution.cpu()->pc==0xae98);
+    CHECK(execution.step()->status==Status::ran && execution.bus()->work[0x12]==0x71);
+    CHECK(execution.step()->status==Status::ran && execution.cpu()->pc==0xae92);
+    CHECK(execution.step()->status==Status::unmapped);
+    CHECK(execution.cpu()->unmappedData==0xf800 && execution.cpu()->attemptedWrite==0x71);
+    CHECK(!execution.step() && execution.steps()==17 && execution.writes()==1);
+    std::istringstream truncated(loop.substr(0,100));
+    CHECK(!execution.load(truncated) && !execution.cpu() && !execution.bus());
+    CHECK(!execution.step() && execution.steps()==0 && execution.writes()==0);
+    std::istringstream again(loop);
+    CHECK(execution.load(again) && execution.bus()->work[0x12]==0);
+    CHECK(execution.cpu()->pc==0xae96 && execution.steps()==14);
+    auto unreachable=loop;
+    unreachable[8]=2;
+    unreachable.replace(base+0xae96,3,"\x2c\x96\xae",3);
+    std::istringstream endless(unreachable);
+    CHECK(!execution.load(endless) && !execution.step() && !execution.bus());
+
     CHECK(!synth.prepare(48000));
     CHECK(load(data) && synth.prepare(48000));
     const Note start{1,1,69,4,1};

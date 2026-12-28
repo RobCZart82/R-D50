@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Preserve CPU and peripheral state at the selected AE92 store
+
+Moved the packed input loader into CheckpointExecution. The bus, CPU and F8 session now remain together after boot. Offline callers can step from the next instruction without replaying the reset, renewing any permission or resetting the 65536-instruction budget. A fault ends stepping. The VST3 still parks the CPU before playback.
+
+The regression covers a work RAM store, a branch back to a rejected F800 store, clean reload, truncation and the boot ceiling. Sixteen C++ suites, twenty-seven Python tests, thirty-nine CLI cases and both Linux VST3s passed. The checkpoint suite and module passed ASan and UBSan with leak checks off. No local 2.22 ROM or REAPER run was available. Next expose bounded post-checkpoint execution without disclosing data bytes.
+
 ## 2026-12-28 — Verify the private input before replacing a working selection
 
 Added an optional --verify switch to the preparation helper. Send the exact bytes to the local probe before any destination changes. Require a successful exit and the varying-signal report. Tests check timeout, unexpected output, constant regions, load failures and successful replacement. A separate local integration run with the compiled probe and synthetic input preserved the previous file on both failure paths.
