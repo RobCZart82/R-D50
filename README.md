@@ -207,6 +207,28 @@ Choose 2–127 stores. Only the first may lack an AE9C load. For each accepted s
 
 Exit 0 means these observations agree across paths. Check `equal` against `paired` separately to see how often a stored value matched its paired load. The first and last logical addresses and aggregate counts are public in the report. Values stay in memory. Exit 1 signals an incomplete run, a missing pair or a difference at the reported one-based store. Invalid arguments return 2. This cannot establish device semantics or MIDI control.
 
+### Test whether one AE9C load affects an AE92 store
+
+Rebuild the probe and use a private ZIP. Choose a one-based store number from 1 to 127. The first store can occur before any indexed load, so start with store 2.
+
+```sh
+python3 tools/check.py /path/to/d50.zip --ae92-route 2
+python3 tools/check.py /path/to/d50.zip --ae92-route 2 --test-flow
+```
+
+The first command follows the internal reset with flat RAM, bank 4, zero retries and zero extra polls. It reports the latest paired logical load address, one-based instruction numbers from reset, the intervening instruction count and accumulator observations. Exit 0 means the selected pair was reached. A fault, unpaired store or 65536-step ceiling returns 1. Invalid arguments return 2.
+
+The optional experiment repeats the control run and then flips one bit of the emulated accumulator immediately after that load in each of eight independent replays. The original archive stays unchanged. Each run has the same instruction ceiling. The report contains counts only for the eight trials.
+
+| Result | Meaning |
+| --- | --- |
+| `preserved` | Exactly the corresponding output bit changed. |
+| `unchanged` | The store value stayed the same. |
+| `transformed` | A different set of output bits changed. |
+| `diverged` | The replay faulted or lost alignment in PC, SP, register selection or the selected transfer. |
+
+With `--test-flow`, exit 0 also requires a reproducible control, equal original load and store bytes and eight preserved changes. This tests one value and its eight immediate variants. It cannot identify the device or prove a MIDI-to-voice mapping. The experiment is confined to the CLI.
+
 ### Offline AE92 to PCM signal check
 
 After confirming the AE92 site with the comparison above, rebuild the probe and run
