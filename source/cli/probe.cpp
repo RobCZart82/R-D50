@@ -1,3 +1,4 @@
+#include "ae92_trace.hpp"
 #include "../plugin/checkpoint.hpp"
 #include "pcm_check.hpp"
 #include "experimental_f8.hpp"
@@ -40,35 +41,6 @@ int checkAudition() {
     return varying ? 0 : 1;
 }
 
-// Observe the logical accumulator after completed instructions only.
-// A switch can change the physical register even when the value is equal.
-struct LoadPairs {
-    unsigned indexed=0, paired=0, equal=0, changed=0, switched=0;
-    struct Load {
-        d50::Byte value, bank;
-        bool alternate, changed=false, switched=false;
-    };
-    std::optional<Load> pending;
-
-    void observe(const d50::Cpu& cpu, bool atLoad, const d50::experimental::F8Step& report) {
-        if (atLoad) {
-            ++indexed;
-            pending=Load{cpu.accumulator(),cpu.registers.bank(),cpu.alternate};
-        } else if (pending) {
-            if (report.transfer==d50::experimental::F8Step::Transfer::ae92) {
-                ++paired;
-                equal+=report.forwarded==pending->value;
-                changed+=pending->changed;
-                switched+=pending->switched;
-                pending.reset();
-            } else {
-                pending->changed |= cpu.accumulator()!=pending->value;
-                pending->switched |= cpu.registers.bank()!=pending->bank || cpu.alternate!=pending->alternate;
-            }
-        }
-    }
-};
-
 struct StoreSite {
     unsigned step;
     d50::Word sp;
@@ -79,7 +51,7 @@ struct Continuation {
     d50::experimental::CheckpointExecution execution;
     unsigned boot=0, initialWrites=0;
     std::optional<StoreSite> firstStore;
-    LoadPairs pairs;
+    d50::experimental::LoadPairs pairs;
     d50::Word pc=0, sp=0;
     std::string_view stop="budget";
 
@@ -91,8 +63,7 @@ struct Continuation {
         while (execution.steps()-boot<budget) {
             pc=cpu.pc;
             sp=cpu.sp;
-            const bool atLoad=extra && pc==0xae9c && execution.bus()->bank==4 &&
-                              execution.bus()->read(pc)==0x0a && execution.bus()->read(pc+1)==0x30;
+            const auto source=extra ? d50::experimental::ae9cAddress(cpu,*execution.bus()) : std::nullopt;
             const auto report=execution.step();
             if (!report || report->status!=d50::Status::ran) {
                 stop=!report ? "limit" : report->status==d50::Status::unsupported ? "unsupported" :
@@ -101,7 +72,7 @@ struct Continuation {
             }
             if (report->transfer==d50::experimental::F8Step::Transfer::ae92 && !firstStore)
                 firstStore=StoreSite{execution.steps()-1,sp};
-            if (extra) pairs.observe(cpu,atLoad,*report);
+            if (extra) pairs.observe(cpu,source,*report);
         }
         pc=cpu.pc;
         sp=cpu.sp;
@@ -119,7 +90,11 @@ struct Continuation {
                       << " indexed=" << pairs.indexed << " paired=" << pairs.paired
                       << " equal=" << pairs.equal << " changed=" << pairs.changed
                       << " switched=" << pairs.switched;
-        std::cout << " SP=" << std::hex << std::setw(4) << sp << '\n';
+        std::cout << " SP=" << std::hex << std::setw(4) << sp;
+        if (const auto& load=pairs.lastStoreLoad)
+            std::cout << " source=" << std::setw(4) << load->address
+                      << " intervening=" << std::dec << load->intervening;
+        std::cout << '\n';
     }
 };
 
@@ -203,8 +178,9 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
-    if (argc>1 && std::string_view(argv[1])=="--compare-ae92")
-        return argc==3 ? d50::experimental::compareAE92(b,argv[2]) : 2;
+    const bool sources=argc>1 && std::string_view(argv[1])=="--compare-ae92-sources";
+    if (sources || (argc>1 && std::string_view(argv[1])=="--compare-ae92"))
+        return argc==3 ? d50::experimental::compareAE92(b,argv[2],sources) : 2;
     if (argc>1 && std::string_view(argv[1])=="--ae92-pcm-check")
         return argc==4 ? d50::experimental::pcmCheck(b,argv[2],argv[3]) : 2;
     for (int i=1;i<argc;++i) {

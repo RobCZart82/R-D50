@@ -503,6 +503,31 @@ class SequenceTests(unittest.TestCase):
         self.assertIn(b'paired=0 equal=0 changed=0 switched=0', run([0xb9, 1], budget=3))
         self.assertIn(b'paired=1 equal=0 changed=1 switched=0', run([0xb9, 1]))
 
+    def test_checkpoint_source_address(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 5, 0xba, 0xbf, 3, 0x14, 0,
+                0x0a, 0x30, 0xfe, 0xff, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+
+        def run(steps):
+            result = subprocess.run([PROBE, '--resume-checkpoint', str(steps), '--extra-ae92', '2'],
+                                    input=header(1, 0, 2)+image, capture_output=True, timeout=10)
+            self.assertEqual(result.stderr, b'')
+            return result.stdout
+
+        # SEL RB2,ALT selects R7 as B. FFFE + 3 wraps to internal address 1.
+        self.assertNotIn(b'source=', run(5))
+        self.assertIn(b'source=0001 intervening=1', run(6))
+        image[pos+12:pos+14] = bytes([0xfd, 0xff])
+        self.assertIn(b'source=0000 intervening=1', run(6))
+        image[pos+12:pos+14] = bytes([0xfd, 0xf7])
+        self.assertIn(b'read=f800', run(6))
+        self.assertNotIn(b'source=', run(6))
+        image[pos+12:pos+14] = bytes([0x20, 0xfe])
+        image[pos+14:pos+19] = bytes([0x43, 0x43, 0x2c, 0x92, 0xae])
+        self.assertIn(b'source=fe23 intervening=3', run(8))
+
     def test_compare_checkpoint(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
         pos = 8192 + 0xae92
@@ -588,6 +613,51 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(result.stdout, b'AE92 mirror=0 polls=0 incomplete=1\n')
         for bad in (0, 128, '1x', -1):
             self.assertEqual(run(bad).returncode, 2)
+
+    def test_compare_ae92_sources(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0x2c, 0x9c, 0xae, 0, 0, 0,
+                0x0a, 0x30, 0x60, 0x01, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+        for base in (0, 8192):
+            # Select B before the initial poll. Adjacent locations have equal bytes.
+            image[base:base+2] = bytes([0xfe, 0])
+            image[base+0xfe:base+0x100] = bytes([0xbb, 0])
+            image[base+0x160:base+0x162] = bytes([0x7d, 0x7d])
+
+        def run(count, status, option='--compare-ae92-sources'):
+            result = subprocess.run([PROBE, option, str(count)], input=image,
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, status, result.stdout)
+            self.assertEqual(result.stderr, b'')
+            self.assertNotIn(b'7d', result.stdout)
+            return result.stdout
+
+        for bad in (0, 1, 128, '2x', -1):
+            self.assertEqual(run(bad, 2), b'')
+        self.assertIn(b'writes=127 paired=126 equal=126 changed=0 switched=0', run(127, 0))
+        self.assertIn(b'first=0160 last=0160', run(2, 0))
+        image[8192+0xff] = 1
+        self.assertIn(b'payloads=matched', run(2, 0, '--compare-ae92'))
+        self.assertIn(b'mirror=1 polls=0 first_difference=2', run(2, 1))
+        image[8192+0xff] = 0
+        # Identical addresses and bytes but an extra instruction in the mirror.
+        image[pos+14:pos+17] = bytes([0x2c, 0x80, 1])
+        image[0x180:0x183] = bytes([0x2c, 0x92, 0xae])
+        image[8192+0x180:8192+0x185] = bytes([0x14, 0, 0x2c, 0x92, 0xae])
+        self.assertIn(b'payloads=matched', run(2, 0, '--compare-ae92'))
+        self.assertIn(b'first_difference=2', run(2, 1))
+        # A later overwrite hides the different loaded byte from a payload-only check.
+        image[pos+14:pos+19] = bytes([0xb9, 0x3e, 0x2c, 0x92, 0xae])
+        self.assertIn(b'paired=1 equal=0 changed=1 switched=0', run(2, 0))
+        image[8192+0x160] = 0x40
+        self.assertIn(b'payloads=matched', run(2, 0, '--compare-ae92'))
+        self.assertIn(b'first_difference=2', run(2, 1))
+        image[pos+12:pos+14] = bytes([0, 0xf8])
+        self.assertIn(b'incomplete=1', run(2, 1))
+        image[pos+4:pos+7] = bytes([0x2c, 0x92, 0xae])
+        self.assertIn(b'unpaired=2', run(2, 1))
 
     def test_ae92_pcm_gate(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
