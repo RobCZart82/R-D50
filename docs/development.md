@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Deliver standalone F800 stores to an opt-in decoder
+
+Preserved the accumulator byte for a successful AE92 transfer in the session report. F8Bridge.stepWrites now presents initial and follow-up stores, complete blocks and AE92 writes to a caller-supplied decoder in execution order. The sequence-only API and default bus permissions remain unchanged. The probe still omits accepted AE92 values.
+
+A synthetic bank 4 program polls once, starts and stops a PCM voice and exhausts its two-store allowance. The test verifies a zero payload, retry without replay and rejection of the next store. Fifteen C++ suites, twenty-three Python tests, thirty-five CLI cases and six Linux module checks passed. The bridge passed ASan and UBSan with leak checks disabled. The test mapping makes no claim about hardware. The real 2.22 ROM and REAPER were unavailable.
+
 ## 2026-12-28 — Package and reload the arm64 diagnostic bundle
 
 The previous change passed all six dynamic signal tests on the macOS ARM64 runner in Core run 52201150796 after retrying a cancelled job. Added an optional ZIP stage with an explicit file list. Extract the archive to a fresh directory, verify the signature and run the test host again before making it available as a push artifact. The archive contains only the diagnostic bundle and its license. It is ad hoc signed for development and has no notarization.
