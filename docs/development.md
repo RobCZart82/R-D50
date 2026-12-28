@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Build and load R-D50 Checkpoint as a separate VST3
+
+Added a distinct component ID, bundle identifier and build switch. The private preparation tool checks the user's ZIP through the existing loader and creates a user-only file outside the bundle. During initialization the module requires a successful bounded CPU checkpoint. After that, MIDI plays the selected window directly. The original diagnostic remains independent. The macOS workflow now tests and packages each module separately with synthetic data only.
+
+Sixteen C++ suites, twenty-six Python tests, thirty-eight CLI cases and both sets of six Linux host combinations passed. The checkpoint instrument and module passed ASan and UBSan with leak checks disabled. The host checks missing input and an unreachable checkpoint in an isolated home directory. No real 2.22 archive or REAPER run was available. Next establish the checkpoint on the actual archive before attributing any voice selection to firmware.
+
 ## 2026-12-28 — Gate a local PCM audition instrument on a bounded AE92 reset
 
 Shared the probe checkpoint configuration and note validation. CheckpointInstrument reads an exact-sized private stream and runs up to 65536 instructions during loading. Only the requested AE92 store enables playback. The host chooses note timing and pitch, and the input selects the one-shot IC30 region. Note 69 uses 48000 words per second at up to 1/16 gain. This is a test convention. The firmware does not select a waveform and does not receive notes.

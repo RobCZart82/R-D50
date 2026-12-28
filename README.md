@@ -7,7 +7,7 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 | Path | Contents |
 | --- | --- |
 | [source/core](source/core) | CPU, arithmetic and memory bus |
-| [source/plugin](source/plugin) | Optional ROM-free test instrument and VST3 entry points |
+| [source/plugin](source/plugin) | ROM-free diagnostic and separate experimental checkpoint instrument |
 | [source/cli](source/cli) | Bounded reset trace executable |
 | [tools](tools) | Local ROM and SVG input checks |
 | [tests](tests) | C++ and Python tests with synthetic data |
@@ -40,6 +40,23 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 python3 -m unittest -v
 ```
+
+## Optional R-D50 Checkpoint VST3
+
+This separate instrument auditions a manually selected IC30 range only after the local CPU reaches the requested AE92 store. It uses the same experimental reset as the offline PCM check. The CPU stops at the checkpoint. MIDI drives a monophonic one-shot directly. Neither pitch nor wave selection comes from the firmware. There is no patch engine or fallback tone.
+
+1. Build the probe and confirm the checkpoint using the [offline PCM check](#offline-ae92-to-pcm-signal-check). Start with one write. A constant window may be inaudible. An unreached checkpoint prevents initialization.
+2. With REAPER closed, run the following command from the repository root using a private archive supported by `tools/check.py`. The three numbers select the required write count, first IC30 word and length in words. The example uses an arbitrary region, with no known patch association.
+
+```sh
+python3 tools/prepare_checkpoint.py /path/to/d50.zip 1 0 16384
+```
+
+3. The helper verifies the chip identities and writes a private copy of the ROMs and selection to `~/Library/Application Support/R-D50/checkpoint.bin`. Keep this file local. It is not part of the plug-in, project state or build. Use `--replace` to change the selection. All instances use this location on initialization. A missing, truncated or incompatible input can cause the host scan to fail. The plug-in checks structure and execution, while chip identity checks are done by the helper.
+4. Extract `R-D50-Checkpoint-arm64.zip` from the [latest successful Core push](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush), or add `--checkpoint` to the local build command below. The macOS development bundle is ad hoc signed and has no notarization. Copy only `R-D50 Checkpoint.vst3` into `~/Library/Audio/Plug-Ins/VST3/` and rescan in native REAPER.
+5. Start with low monitor volume. Raw regions can contain abrupt transitions or DC. MIDI note 69 plays 48000 words per second at up to 1/16 gain. Note-off stops playback. Other notes transpose by equal-tempered semitones. This test rate has no implied hardware meaning.
+
+The build uses synthetic bytes in an isolated temporary home directory, checks two rejected inputs and tests playback at three rates in both sample formats. No private input is needed for the build.
 
 ## Optional diagnostic VST3
 

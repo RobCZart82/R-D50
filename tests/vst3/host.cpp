@@ -68,8 +68,12 @@ int play(IComponent& c, IAudioProcessor& p, int rate) {
         CHECK(std::isfinite(l[i]) && std::abs(l[i])<=0.0625);
         if (i<23 || i>=220) CHECK(l[i]==0);
     }
+#ifdef RD50_CHECKPOINT
+    CHECK(l[23]==0.0625 && l[26]==-0.0625);
+#else
     const int peak=23+int(std::round(rate/1760.0));
     CHECK(l[23]>0 && l[peak]>0.06);
+#endif
     data.inputEvents=nullptr;
     CHECK(p.process(data)==kResultOk && out.silenceFlags==3);
     data.inputEvents=&notes;
@@ -87,7 +91,13 @@ int play(IComponent& c, IAudioProcessor& p, int rate) {
 }
 
 int main(int argc,char** argv) {
+#ifdef RD50_CHECKPOINT
+    CHECK(argc==2 || (argc==3 && !std::strcmp(argv[2],"--reject")));
+    constexpr auto expectedName="R-D50 Checkpoint";
+#else
     CHECK(argc==2);
+    constexpr auto expectedName="R-D50 Diagnostic";
+#endif
 #ifdef __APPLE__
     // Load through the bundle metadata, just as a macOS host would.
     auto url=CFURLCreateFromFileSystemRepresentation(nullptr,
@@ -97,7 +107,11 @@ int main(int argc,char** argv) {
     CFRelease(url);
     CHECK(bundle);
     auto identifier=CFBundleGetIdentifier(bundle);
+#ifdef RD50_CHECKPOINT
+    CHECK(identifier && CFEqual(identifier,CFSTR("org.rd50.checkpoint.vst3")));
+#else
     CHECK(identifier && CFEqual(identifier,CFSTR("org.rd50.diagnostic.vst3")));
+#endif
     CHECK(CFBundleLoadExecutable(bundle));
     auto enter=reinterpret_cast<bool(*)(CFBundleRef)>(
         CFBundleGetFunctionPointerForName(bundle,CFSTR("bundleEntry")));
@@ -121,12 +135,27 @@ int main(int argc,char** argv) {
     CHECK(f->queryInterface(IPluginFactory2_iid,&obj)==kResultOk);
     auto* f2=static_cast<IPluginFactory2*>(obj);
     PClassInfo2 info;
-    CHECK(f2->getClassInfo2(0,&info)==kResultOk && !std::strcmp(info.name,"R-D50 Diagnostic"));
+    CHECK(f2->getClassInfo2(0,&info)==kResultOk && !std::strcmp(info.name,expectedName));
     CHECK(!std::strcmp(info.subCategories,PlugType::kInstrumentSynth));
     CHECK(f2->getClassInfo2(1,&info)!=kResultOk);
     f2->release();
     CHECK(f->createInstance(info.cid,IComponent_iid,&obj)==kResultOk && obj);
     auto* c=static_cast<IComponent*>(obj);
+#ifdef RD50_CHECKPOINT
+    if (argc==3) {
+        CHECK(c->initialize(nullptr)==kResultFalse);
+        CHECK(c->release()==0);
+        f->release();
+        CHECK(leave());
+#ifdef __APPLE__
+        CFBundleUnloadExecutable(bundle);
+        CFRelease(bundle);
+#else
+        CHECK(dlclose(lib)==0);
+#endif
+        return 0;
+    }
+#endif
     CHECK(c->initialize(nullptr)==kResultOk);
     CHECK(c->getBusCount(kAudio,kInput)==0 && c->getBusCount(kEvent,kInput)==1);
     BusInfo bus;
