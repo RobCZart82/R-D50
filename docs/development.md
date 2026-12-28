@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Drive a diagnostic stereo instrument from timed notes
+
+Added a monophonic signal-path fixture isolated from firmware execution. Seven original test instructions route velocity through F9BF and pitch through a block transfer. The resulting ordered writes control the clocked mixer through a synthetic decoder. An internally generated sine cycle, bounded gain and explicit note IDs make the output measurable. The fixture never opens a ROM and assigns no physical meaning to the protocol.
+
+Fifteen C++ suites, nineteen Python tests and thirty-five probe cases passed on Linux. Diagnostic tests passed ASan and UBSan with leak checks off. Tests cover onset and stop offsets, pitch at three rates, stale releases, note replacement, float and double planes, queue limits and reset. Next expose this fixture in a separately named opt-in VST3 module. No 2.22 or Apple Silicon run was available.
+
 ## 2026-12-28 — Deliver complete experimental F8 sequences to a clocked mixer
 
 Added opt-in, per-bus capture of the five ordered stores after forwarding. F8Bridge passes completed sequences to a caller-supplied decoder and timestamps any returned PCM event at the final store. The caller supplies ticks. On scheduling failure the bridge retains the event and pauses CPU stepping until retry or explicit discard. The test decoder is synthetic. The default probe has no audio mapping or extra access permission.
