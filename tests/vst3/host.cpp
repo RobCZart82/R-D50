@@ -1,3 +1,4 @@
+#include "pluginterfaces/gui/iplugview.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "pluginterfaces/vst/ivstevents.h"
@@ -220,6 +221,20 @@ int main(int argc,char** argv) {
     CHECK(c->queryInterface(IEditController_iid,&obj)==kResultOk);
     auto* edit=static_cast<IEditController*>(obj);
     CHECK(edit->getParameterCount()==0);
+    CHECK(!edit->createView("unknown"));
+#ifdef __APPLE__
+    auto* view=edit->createView(ViewType::kEditor);
+    CHECK(view && view->canResize()==kResultTrue);
+    CHECK(view->isPlatformTypeSupported(kPlatformTypeNSView)==kResultTrue);
+    ViewRect rect;
+    CHECK(view->getSize(&rect)==kResultOk && rect.getWidth()==1024);
+    for (int w : {640,1280,1920,3840}) {
+        rect.right=w;
+        CHECK(view->checkSizeConstraint(&rect)==kResultOk && rect.getHeight()==w*3/8);
+        CHECK(view->onSize(&rect)==kResultOk);
+    }
+    CHECK(view->release()==0);
+#endif
     edit->release();
     CHECK(c->queryInterface(IAudioProcessor_iid,&obj)==kResultOk);
     auto* p=static_cast<IAudioProcessor*>(obj);

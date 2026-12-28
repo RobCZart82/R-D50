@@ -82,9 +82,19 @@ build/probe --compare-checkpoint 512 < "$HOME/Library/Application Support/R-D50/
 
 This offline experiment uses bank 4 and flat RAM. Both runs start from reset with the same instruction budget. The trial permits one extra guarded store. Exit 0 (`advanced=1`) means the trial accepted the AE92 write to F800 at the baseline rejection step with matching SP and boot length. Check the trial stop separately for a later fault. Exit 1 means no such advance or an input failure. Invalid arguments return 2. Keep the packed file private.
 
+## Vector panel on Apple Silicon
+
+![Classic panel with a simulated MIDI note](docs/classic.svg)
+
+Both macOS builds include a native, resizable AppKit editor. Drag the window edge in a supporting host (640–3840 logical points wide). The host supplies the Retina backing scale. The 61 keys show incoming notes C2–C7. [Rack](docs/rack.svg) requests half height. [Editor](docs/editor.svg) monitors the full MIDI range. The display shows the held note at block end, not the hardware LCD or an audio meter. Short notes can fall between refreshes. The keyboard is a display only.
+
+Drag OUTPUT to attenuate this instance. Gain changes ramp by at most 1/128 per sample. This monitor trim persists across editor closes but is not automated or saved with the project. Linux builds remain audio-only. The Checkpoint build still needs private input to initialize.
+
+Regenerate the illustrations from the shared layout with `c++ -std=c++17 tests/panel_tests.cpp -o build/panel` and `build/panel 0 > docs/classic.svg` (1 for rack, 2 for editor). The example values are synthetic. Font metrics may differ on macOS.
+
 ## Optional diagnostic VST3
 
-**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use an integer sample rate from 32 to 384 kHz.
+**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use an integer sample rate from 32 to 384 kHz.
 
 Both VST3 modules accept up to 16384 total host events per audio block. Supply note events in nondecreasing sample order. At a shared sample position the final monophonic state determines the sound, including retriggers. An invalid note, out-of-order note or oversized event list silences the entire block and stops playback.
 

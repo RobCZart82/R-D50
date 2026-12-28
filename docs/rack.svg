@@ -1,0 +1,98 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='3840' height='720' viewBox='0 0 1280 240' font-family='DejaVu Sans' font-weight='bold' text-anchor='middle'>
+<linearGradient id='g1' x2='0' y2='1'><stop stop-color='#353942'/><stop offset='1' stop-color='#16181d'/></linearGradient>
+<rect x='0' y='0' width='1280' height='240' rx='0' fill='url(#g1)'/>
+<rect x='0' y='0' width='1280' height='60' rx='0' fill='#191c22'/>
+<text x='97' y='40.85' font-size='31' fill='#e6e6e1'>R-D50</text>
+<text x='317' y='35.55' font-size='13' fill='#b3b9c1'>LINEAR ARITHMETIC   /   LAB</text>
+<rect x='874' y='12' width='116' height='36' rx='5' fill='#30353e'/>
+<text x='932' y='34.55' font-size='13' fill='#e6e6e1'>CLASSIC</text>
+<rect x='994' y='12' width='116' height='36' rx='5' fill='#65dbbd'/>
+<text x='1052' y='34.55' font-size='13' fill='#11151a'>RACK</text>
+<rect x='1114' y='12' width='116' height='36' rx='5' fill='#30353e'/>
+<text x='1172' y='34.55' font-size='13' fill='#e6e6e1'>EDITOR</text>
+<rect x='0' y='60' width='1280' height='3' rx='0' fill='#65dbbd'/>
+<linearGradient id='g2' x2='0' y2='1'><stop stop-color='#0c0e12'/><stop offset='1' stop-color='#545861'/></linearGradient>
+<rect x='18' y='78' width='14' height='14' rx='7' fill='url(#g2)'/>
+<rect x='21' y='84' width='8' height='2' rx='1' fill='#111216'/>
+<linearGradient id='g3' x2='0' y2='1'><stop stop-color='#0c0e12'/><stop offset='1' stop-color='#545861'/></linearGradient>
+<rect x='18' y='211' width='14' height='14' rx='7' fill='url(#g3)'/>
+<rect x='21' y='217' width='8' height='2' rx='1' fill='#111216'/>
+<linearGradient id='g4' x2='0' y2='1'><stop stop-color='#0c0e12'/><stop offset='1' stop-color='#545861'/></linearGradient>
+<rect x='1248' y='78' width='14' height='14' rx='7' fill='url(#g4)'/>
+<rect x='1251' y='84' width='8' height='2' rx='1' fill='#111216'/>
+<linearGradient id='g5' x2='0' y2='1'><stop stop-color='#0c0e12'/><stop offset='1' stop-color='#545861'/></linearGradient>
+<rect x='1248' y='211' width='14' height='14' rx='7' fill='url(#g5)'/>
+<rect x='1251' y='217' width='8' height='2' rx='1' fill='#111216'/>
+<text x='164' y='107.9' font-size='14' fill='#65dbbd'>OUTPUT   /   78%</text>
+<rect x='64' y='128' width='1' height='10' rx='0' fill='#b3b9c1'/>
+<rect x='74' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='84' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='94' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='104' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='114' y='128' width='1' height='10' rx='0' fill='#b3b9c1'/>
+<rect x='124' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='134' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='144' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='154' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='164' y='128' width='1' height='10' rx='0' fill='#b3b9c1'/>
+<rect x='174' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='184' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='194' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='204' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='214' y='128' width='1' height='10' rx='0' fill='#b3b9c1'/>
+<rect x='224' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='234' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='244' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='254' y='133' width='1' height='5' rx='0' fill='#b3b9c1'/>
+<rect x='264' y='128' width='1' height='10' rx='0' fill='#b3b9c1'/>
+<linearGradient id='g6' x2='0' y2='1'><stop stop-color='#06080a'/><stop offset='1' stop-color='#44484e'/></linearGradient>
+<rect x='60' y='154' width='208' height='9' rx='4' fill='url(#g6)'/>
+<rect x='64' y='157' width='156' height='2' rx='1' fill='#65dbbd'/>
+<rect x='205' y='142' width='30' height='39' rx='4' fill='#090b0e'/>
+<linearGradient id='g7' x2='0' y2='1'><stop stop-color='#e3e3da'/><stop offset='1' stop-color='#767980'/></linearGradient>
+<rect x='207' y='143' width='26' height='34' rx='3' fill='url(#g7)'/>
+<rect x='219' y='143' width='2' height='34' rx='0' fill='#202129'/>
+<text x='65' y='204.85' font-size='11' fill='#b3b9c1'>0</text>
+<text x='264' y='204.85' font-size='11' fill='#b3b9c1'>100</text>
+<linearGradient id='g8' x2='0' y2='1'><stop stop-color='#101217'/><stop offset='1' stop-color='#57595f'/></linearGradient>
+<rect x='320' y='86' width='607' height='130' rx='9' fill='url(#g8)'/>
+<rect x='323' y='89' width='601' height='123' rx='7' fill='#080c10'/>
+<linearGradient id='g9' x2='0' y2='1'><stop stop-color='#79afa3'/><stop offset='1' stop-color='#b4e3bf'/></linearGradient>
+<rect x='338' y='101' width='571' height='99' rx='4' fill='url(#g9)'/>
+<text x='624' y='139.05' font-size='23' fill='#102e27'>PCM   /   CHECKPOINT</text>
+<text x='624' y='177.3' font-size='18' fill='#193e36'>NOTE  64     VELOCITY  108</text>
+<text x='1086' y='105.9' font-size='14' fill='#b3b9c1'>MIDI    /    MONO</text>
+<rect x='968' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='970' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='983' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='985' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='998' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1000' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1013' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1015' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1028' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1030' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1043' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1045' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1058' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1060' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1073' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1075' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1088' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1090' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1103' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1105' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1118' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1120' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1133' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1135' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1148' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1150' y='134' width='8' height='24' rx='1' fill='#65dbbd'/>
+<rect x='1163' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1165' y='134' width='8' height='24' rx='1' fill='#ff956b'/>
+<rect x='1178' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1180' y='134' width='8' height='24' rx='1' fill='#384740'/>
+<rect x='1193' y='132' width='12' height='29' rx='2' fill='#121418'/>
+<rect x='1195' y='134' width='8' height='24' rx='1' fill='#384740'/>
+<text x='1086' y='195.2' font-size='12' fill='#b3b9c1'>NOTE VELOCITY</text>
+</svg>

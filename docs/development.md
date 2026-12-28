@@ -12,6 +12,12 @@ Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
 
+## 2026-12-28 — Add a native vector editor to both macOS instruments
+
+Shared C++ geometry drives AppKit and 3840-wide SVG fixtures. Classic and Editor show MIDI activity. Rack requests a shorter view. A lock-free snapshot separates drawing from audio processing. Output trim is local to the instance. No firmware display, LA editing or MIDI injection is implied.
+
+Local Linux tests covered slider limits, tab selection, a full gain ramp in each direction and three vector renders. Both audio-only modules passed the six host combinations each. The macOS host test checks view creation and sizing. Next check attachment, dragging, display changes and repeated close/reopen in native REAPER on Retina hardware.
+
 ## 2026-12-28 — Keep dense VST3 note blocks audible
 
 The old wrapper muted the whole block on note 257. Both monophonic instruments now render up to each note timestamp and apply the final same-frame action in host order. Matching uses pitch, channel and note ID. A same-frame start followed by a matching stop also cuts off an older voice. The wrapper uses constant event storage and accepts up to 16384 host events per block. Invalid ordering or a larger list still clears the entire block and resets playback. This reduction relies on immediate stops and must be revisited for polyphony or firmware MIDI delivery.

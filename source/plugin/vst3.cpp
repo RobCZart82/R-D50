@@ -15,6 +15,9 @@
 #include <optional>
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
+#include "panel.hpp"
+#include <memory>
+namespace rdpanel { Steinberg::IPlugView* makeView(std::shared_ptr<State>); }
 #endif
 
 using namespace Steinberg;
@@ -33,11 +36,20 @@ constexpr auto name="R-D50 Diagnostic";
 constexpr auto vendor="R-D50 Project";
 bool same(const char* a, const char* b) { return a && b && !std::memcmp(a,b,sizeof(TUID)); }
 
-// Single-component instrument. No parameters, editor or persistent note state.
+// Single-component instrument. No persistent note state.
 class Plugin final : public IComponent, public IAudioProcessor, public IEditController,
                      public IProcessContextRequirements {
     std::atomic<uint32> refs{1};
     Synth synth;
+#ifdef __APPLE__
+    std::shared_ptr<rdpanel::State> panel=std::make_shared<rdpanel::State>();
+#endif
+    void resetVoice() {
+        synth.reset();
+#ifdef __APPLE__
+        panel->note.store(0,std::memory_order_relaxed);
+#endif
+    }
     using Note=d50::diagnostic::Note;
     static constexpr int32 maxHostEvents=16384;
     bool initialized=false, active=false, playing=false, output=true, events=true;
@@ -48,7 +60,7 @@ class Plugin final : public IComponent, public IAudioProcessor, public IEditCont
         if (!channels || !channels[0] || !channels[1]) return kInvalidArgument;
         auto& flags=data.outputs[0].silenceFlags;
         auto mute=[&] {
-            synth.reset();
+            resetVoice();
             for (int i=0; i<2; ++i) std::fill_n(channels[i],data.numSamples,Sample{});
             flags=3;
         };
@@ -98,6 +110,12 @@ class Plugin final : public IComponent, public IAudioProcessor, public IEditCont
             mute();
             return kResultFalse;
         }
+#ifdef __APPLE__
+        const auto n=synth.activeNote();
+        panel->note.store(n ? (n->pitch<<8) | std::max(1,int(n->velocity*127+.5f)) : 0,
+                          std::memory_order_relaxed);
+        panel->apply(channels,data.numSamples);
+#endif
         flags=0;
         for (int i=0; i<2; ++i)
             if (std::all_of(channels[i],channels[i]+data.numSamples,[](Sample x) { return x==0; }))
@@ -142,7 +160,7 @@ public:
         return kResultOk;
     }
     tresult terminate() override {
-        synth.reset();
+        resetVoice();
         initialized=active=playing=false;
         maximum=0;
         return kResultOk;
@@ -168,12 +186,12 @@ public:
     tresult activateBus(MediaType t,BusDirection d,int32 i,TBool state) override {
         if (i || !getBusCount(t,d)) return kInvalidArgument;
         (t==kAudio ? output : events)=state;
-        if (!state) synth.reset();
+        if (!state) resetVoice();
         return kResultOk;
     }
     tresult setActive(TBool state) override {
         if (state && (!initialized || !maximum)) return kResultFalse;
-        if (active!=bool(state)) { playing=false; synth.reset(); }
+        if (active!=bool(state)) { playing=false; resetVoice(); }
         active=state;
         return kResultOk;
     }
@@ -205,7 +223,7 @@ public:
     }
     tresult setProcessing(TBool state) override {
         if (state && !active) return kResultFalse;
-        if (!state) synth.reset();
+        if (!state) resetVoice();
         playing=state;
         return kResultOk;
     }
@@ -228,7 +246,14 @@ public:
     ParamValue getParamNormalized(ParamID) override { return 0; }
     tresult setParamNormalized(ParamID,ParamValue) override { return kResultFalse; }
     tresult setComponentHandler(IComponentHandler*) override { return kResultOk; }
-    IPlugView* createView(FIDString) override { return nullptr; }
+    IPlugView* createView(FIDString type) override {
+#ifdef __APPLE__
+        if (type && !std::strcmp(type,ViewType::kEditor)) return rdpanel::makeView(panel);
+#else
+        (void)type;
+#endif
+        return nullptr;
+    }
 };
 
 class Factory final : public IPluginFactory2 {
@@ -266,7 +291,9 @@ public:
         if (!out) return kInvalidArgument;
         *out=nullptr;
         if (!same(id,cid)) return kNoInterface;
-        auto* instance=new(std::nothrow) Plugin;
+        Plugin* instance=nullptr;
+        try { instance=new(std::nothrow) Plugin; }
+        catch (const std::bad_alloc&) { return kOutOfMemory; }
         if (!instance) return kOutOfMemory;
         auto result=instance->queryInterface(iid,out);
         instance->release();
