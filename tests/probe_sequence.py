@@ -411,6 +411,32 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(summary.count('data=f801 read stop=unmapped'), 4)
         self.assertNotIn('value=', summary)
 
+    def test_compare_private_ae92_payloads(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 9, 0xf0, 0x60, 1, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+        def run(count):
+            return subprocess.run([PROBE, '--compare-ae92', str(count)], input=image,
+                                  capture_output=True, timeout=10)
+        image[0x160] = image[8192+0x160] = 0xa5
+        result = run(127)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b'AE92 paths=4 writes=127 payloads=matched\n')
+        # Same timing, different byte on the second store only in mirror mode.
+        image[8192+0x160] = 0x7d
+        self.assertEqual(run(1).returncode, 0)
+        result = run(2)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b'AE92 mirror=1 polls=0 first_difference=2\n')
+        self.assertEqual(result.stderr, b'')
+        image[pos+4:pos+6] = bytes(UNSUPPORTED)
+        result = run(2)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b'AE92 mirror=0 polls=0 incomplete=1\n')
+        for bad in (0, 128, '1x', -1):
+            self.assertEqual(run(bad).returncode, 2)
+
     def test_ae92_pcm_gate(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
         pos = 8192 + 0xae92

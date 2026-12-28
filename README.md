@@ -144,6 +144,12 @@ With bank 4 and `--forward-after-f9bf`, the probe can discard up to N absolute s
 
 The comparison requires exactly N events per run and checks each instruction count after adjusting for extra polls. The first I/O can now be an ignored AE92 write. These events contain only step numbers, so the comparison cannot detect changes in their payloads. Omitting the option preserves the original stop.
 
+### Compare accepted AE92 bytes privately
+
+Run `python3 tools/check.py /path/to/d50.zip --compare-ae92 1` after rebuilding the probe. Choose 1–127 writes. This standalone mode checks the first N accepted AE92 payloads in order across internal and mirrored resets with zero and one extra poll. Each path gets a fresh bus and a 65536-instruction limit. Only the internal zero-poll reference bytes are retained for comparison in memory. The report never prints their values.
+
+Exit 0 requires all four prefixes to match in full. Exit 1 reports the first failing path and either the one-based index of the first difference or the number of writes completed before an early stop. Exit 2 indicates invalid input or a setup error. Use the existing I/O comparison separately for timing and subsequent stops. Equal bytes alone do not identify their hardware function.
+
 ### Offline AE92 to PCM signal check
 
 After confirming the AE92 site with the comparison above, rebuild the probe and run
