@@ -2,6 +2,7 @@
 
 - [Source index](sources.md) — hardware manuals, code references and reuse notes.
 - [Development log](development.md) — dated changes, tests and unresolved hardware questions.
+- [Firmware control and VST3 audit](development.md#2026-12-28--audit-of-firmware-control-and-vst3-project-recall) — first sound criteria and host regression tests.
 - [Milestone archive](../archive/README.md) — source snapshots.
 - [Build and local trace](../README.md#build-and-test) — commands for reproducing results.
 

@@ -68,9 +68,12 @@ Rebuild the probe and use the private input prepared above. Each invocation boot
 input="$HOME/Library/Application Support/R-D50/checkpoint.bin"
 build/probe --resume-checkpoint 512 < "$input"
 build/probe --resume-checkpoint 512 --extra-ae92 1 < "$input"
+build/probe --resume-checkpoint 512 --extra-ae92 4 --trace-pairs < "$input"
 ```
 
 The decimal instruction budget ranges from 1 to 65536. The global 65536 limit includes boot. Exit 0 means the requested steps completed. Exit 1 indicates a load failure, instruction fault or the global limit. Exit 2 indicates invalid arguments. PC and SP describe the state before the next instruction or before the faulting instruction. A rejected access reports only its direction and address.
+
+The third command reserves four extra stores and prints one line per completed pair before the summary. Use a packed target of at most 123 with this example. `load` and `store` are one-based instruction numbers after boot. `gap` counts completed instructions strictly between them. The three flags describe that pair. An unpaired load or a rejected store produces no line. No ROM bytes are printed.
 
 The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). For accepted pairs, `changed` counts pairs where A differed from the load after any intervening instruction, even if later restored. `switched` counts pairs where the register bank or RSS changed, regardless of value. The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
 

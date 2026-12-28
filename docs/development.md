@@ -8,11 +8,42 @@ Compute host rectangle dimensions in 64 bits before using the SDK's signed 32-bi
 
 All 17 C++ suites, 27 Python unit tests, 48 synthetic probe cases and 12 Linux host combinations passed. The panel and probe tests passed ASan and UBSan with leak checks off. All three SVG previews matched byte for byte. Native attachment and interactive resizing still require macOS validation.
 
+## 2026-12-28 — Audit of firmware control and VST3 project recall
+
+Static review of [ba877e5](https://github.com/RobCZart82/R-D50/commit/ba877e537cc89ef65e12bfdf302d53f56a5567e2). [Core run 211](https://github.com/RobCZart82/R-D50/actions/runs/52297978477) passed 17 CTest cases and 27 Python tests on Linux. The Apple Silicon job was cancelled. Its cause is unknown. Obtain a completed arm64 bundle test before claiming macOS validation. This review included no private 2.22 run, hardware comparison or REAPER session.
+
+### First firmware-controlled sound
+
+[CheckpointExecution](../source/core/experimental_execution.hpp) pauses at the requested store. [CheckpointInstrument](../source/plugin/checkpoint.hpp) then starts a voice directly from the packed selection on Note On. The audio callback never advances the CPU. The first firmware-controlled sound requires a reproducible trace from a note through firmware execution to a device command that selects and starts a PCM region without a manually supplied range. Repeat with a changed note or patch and a no-note control. Compare the command and rendered onset, accounting for any boot activity.
+
+Use `--compare-checkpoint` from #72 on a local 2.22 snapshot. Record mapping, steps, PC, SP, pair counts and first blocked access. Check intervening accumulator changes and board decoding before assigning F800 or F9BF a device function. Keep the current instruction and store limits while testing. Establish timing and interrupt behavior before advancing the CPU continuously.
+
+### Host risks and proposed regression tests
+
+These are follow-up tests for the [VST3 wrapper](../source/plugin/vst3.cpp), with no runtime changes in this audit.
+
+- **Project recall.** State methods return success without transferring data. Replacing the shared checkpoint can change a reopened project's sound. Test two instances with different selections across save and reload. Persist a versioned selection, store target and ROM identity. Keep ROM bytes private and report mismatches instead of silently substituting another selection.
+- **Discovery.** The current host test expects initialization to fail on bad input. For a scan-safe mode, test absent and truncated files, silent output with a visible status, and recovery after valid input is supplied outside audio processing. Isolate the macOS path before adding Windows support.
+- **Dense MIDI (addressed in #73).** The monophonic wrapper now accepts up to 16384 host events. Revisit same-frame reduction before polyphony or firmware MIDI delivery.
+- **Playback fidelity.** The single voice replaces the previous note and sends identical samples to both outputs. Measure discontinuities at abrupt stops and retriggers, and check high-note aliasing at 44.1, 48 and 96 kHz. These are potential artifacts. Verify the A4 rate reference against hardware before treating it as a pitch model. Test overlapping note IDs and voice allocation separately from hardware fidelity.
+
 ## 2026-12-28 — Compare indexed loads with guarded AE92 stores after boot
 
 The optional --extra-ae92 allowance shares the limit of 127 accepted stores with the packed checkpoint. During continuation count successful bank 4 AE9C indexed loads, pairs with the next accepted AE92 store and matching values. Only the most recent load can contribute to one pair. No payloads are printed. The VST3 and default bus acquire no additional permissions.
 
 Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a different store site and the combined ceiling. Sixteen C++ suites, twenty-seven Python tests, forty-one probe cases and both Linux VST3s passed. The CLI and Checkpoint module also passed ASan and UBSan with leak checks off. No local 2.22 archive or REAPER was available. Equality cannot identify the device or prove data flow.
+
+### 2026-12-28 — Trace individual AE9C to AE92 intervals
+
+The optional `--trace-pairs` suffix on `--resume-checkpoint` with extra stores reports one-based continuation steps, intervening instruction count and accumulator observations per accepted pair. The limit remains 126 additional stores. Default output and bus permissions are unchanged.
+
+The old CLI rejected the new test invocation. All 43 synthetic probe cases passed on Linux both normally and with ASan and UBSan (leak detection disabled). Coverage includes a restored accumulator, incomplete pairs, invalid flags and 126 accepted pairs followed by rejection. Next compare intervals on a private 2.22 snapshot and inspect outliers for control-flow changes. No real ROM run was performed. An instruction count is neither a cycle count nor evidence of a particular device.
+
+### 2026-12-28 — Align pair output with the shared load tracker
+
+Reconciled the per-pair continuation trace with the shared tracker and selected-route probe. Each accepted store now uses the same latest load and gap. Step numbers remain relative to boot in continuation mode. The regression checks that two loads before a single store select the second one in both reports and that tracing leaves the summary unchanged.
+
+All 16 C++ suites, 27 Python unit tests, 49 probe cases and 12 Linux host combinations passed. The probe cases also passed ASan and UBSan with leak checks off. No private input or REAPER run was available.
 
 ## 2026-12-28 — Resume the packed checkpoint with a bounded probe
 
