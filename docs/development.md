@@ -18,6 +18,18 @@ Added --compare-ae92-sources for 2–127 stores. Compare each payload and its la
 
 The new test failed on the old command line. It demonstrates equal payloads masking different addresses, different instruction gaps and overwritten inputs. All 16 C++ suites, 27 Python unit tests, 45 probe cases and 12 Linux host combinations passed. The probe suite also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. Next run the private comparison before assigning a role to the writes.
 
+## 2026-12-28 — Test the effect of each loaded bit in isolated replays
+
+Added the opt-in --test-flow suffix to --ae92-route. Verify an unchanged replay, then flip one accumulator bit just after the selected load in each of eight fresh runs. Compare PC, SP, register bank and RSS at every step. Report aggregate outcomes without printing operand bytes. No change reaches the original image, normal bus or VST3.
+
+The old CLI rejected the new test. Synthetic direct copies preserved all eight changes. A same-value overwrite preserved none despite matching passive observations. Further tests cover masks, arithmetic, altered branches, a zero load, the last store and multiple loads before one store. All 16 C++ suites, 27 Python unit tests, 48 probe cases and 12 Linux host combinations passed. The probe suite also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. The next check is a paired transfer on the private input before interpreting any hardware function.
+
+## 2026-12-28 — Locate the load behind a selected AE92 store
+
+Added --ae92-route for the flat internal reset with bank 4 and zero extra polls. Record the bounded instruction path privately and report the last paired AE9C address, one-based steps from reset and accumulator observations at a selected store. Reject unpaired stores and stop at the first fault or the shared 65536-instruction ceiling.
+
+The new regression failed before implementation. All 46 synthetic probe cases passed after the change. The tests cover the first and last allowed targets, an unpaired store following a pair, a blocked F9BF read, a different F800 write site, register switches and budget exhaustion.
+
 ## 2026-12-28 — Trace the effective AE9C address before a guarded AE92 store
 
 Shared the CPU's 0A effective address calculation with the offline probe. The latest accepted continuation store reports a logical source address and the number of completed intervening instructions when paired. The trace never reads the data operand a second time. No additional memory access is accepted by the bus.

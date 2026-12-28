@@ -659,6 +659,73 @@ class SequenceTests(unittest.TestCase):
         image[pos+4:pos+7] = bytes([0x2c, 0x92, 0xae])
         self.assertIn(b'unpaired=2', run(2, 1))
 
+    def route_image(self, middle=(), value=0x7d):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0x2c, 0x9c, 0xae, 0, 0, 0,
+                0x0a, 0x30, 0x60, 0x01, *middle, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+        image[0x160] = value
+        return image
+
+    def route(self, image, status, *args):
+        result = subprocess.run([PROBE, '--ae92-route', *args], input=image,
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, status, result.stdout)
+        self.assertEqual(result.stderr, b'')
+        self.assertNotIn(b'7d', result.stdout)
+        return result.stdout
+
+    def test_selected_ae92_route(self):
+        image = self.route_image()
+        self.assertEqual(self.route(image, 0, '2'),
+                         b'AE92 target=2 source=0160 load=16 store=18 gap=1 equal=1 changed=0 switched=0\n')
+        self.assertIn(b'load=516 store=518', self.route(image, 0, '127'))
+        self.assertIn(b'unpaired=1', self.route(image, 1, '1'))
+        self.assertIn(b'changed=1 switched=1', self.route(self.route_image([0x43, 0x43]), 0, '2'))
+        for args in ([], ['0'], ['128'], ['2', '--mirror'], ['2x'], ['-1']):
+            self.assertEqual(self.route(image, 2, *args), b'')
+        self.assertIn(b'PC=aea0 read=f9bf', self.route(self.route_image([9, 0xf0, 0xbf, 0xf9]), 1, '2'))
+        self.assertIn(b'PC=aea0 write=f800', self.route(self.route_image([9, 0xf1, 0, 0xf8]), 1, '2'))
+        self.assertIn(b'steps=65536', self.route(self.route_image([0x14, 0xfe]), 1, '2'))
+        # A previous pair must not supply a source for the next unpaired store.
+        image = self.poll_image([0x2c, 0x9c, 0xae])
+        pos = 8192 + 0xae92
+        image[pos:pos+17] = bytes([9, 0xf1, 0, 0xf8, 0x2c, 0x92, 0xae, 0, 0, 0,
+                                   0x0a, 0x30, 0x60, 0x01, 0x2c, 0x92, 0xae])
+        self.assertIn(b'unpaired=2', self.route(image, 1, '2'))
+
+    def test_ae92_bit_flow(self):
+        def run(middle, status, value=0x7d, target='2'):
+            return self.route(self.route_image(middle, value), status, target, '--test-flow')
+
+        direct = b'Flow preserved=8 unchanged=0 transformed=0 diverged=0'
+        self.assertIn(direct, run([], 0))
+        self.assertIn(direct, run([0x43, 0x43], 0, 0, '127'))
+        # A same-value MOV hides the overwrite from passive observation.
+        log = run([0xb9, 0x7d], 1)
+        self.assertIn(b'equal=1 changed=0 switched=0', log)
+        self.assertIn(b'preserved=0 unchanged=8', log)
+        self.assertIn(b'preserved=7 unchanged=1', run([0xac, 0xfd], 1))
+        # XOR preserves bit differences but does not copy the baseline value.
+        self.assertIn(direct, run([0xad, 1], 1))
+        self.assertIn(b'transformed=2', run([0xa8, 1], 1))
+        # BT A.1 skips a branch with zero displacement on only one trial.
+        self.assertIn(b'preserved=7 unchanged=0 transformed=0 diverged=1',
+                      run([3, 0xb9, 2, 0x14, 0], 1))
+        self.assertNotIn(b'Flow', run([], 1, target='1'))
+        self.assertNotIn(b'Flow', run([9, 0xf0, 0xbf, 0xf9], 1))
+        self.assertEqual(self.route(self.route_image(), 2, '2', '--test-flow', '--mirror'), b'')
+
+    def test_flow_uses_last_load_only(self):
+        image = self.route_image([0x3b, 0x81, 0xf9])
+        # Execute two loads before one store. Changing the first would be lost.
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+6] = bytes([0x3a, 0x81, 2, 0x2c, 0x92, 0xae])
+        log = self.route(image, 0, '2', '--test-flow')
+        self.assertIn(b'load=19 store=22 gap=2', log)
+        self.assertIn(b'Flow preserved=8', log)
+
     def test_ae92_pcm_gate(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
         pos = 8192 + 0xae92
