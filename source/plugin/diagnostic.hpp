@@ -22,8 +22,7 @@ private:
     bool prepared=false;
 
     bool send(const Note& note) {
-        if (!note.velocity && (!active || note.channel!=active->channel ||
-            note.pitch!=active->pitch || (note.id>=0 && active->id>=0 && note.id!=active->id)))
+        if (!note.velocity && (!active || !active->matches(note)))
             return true;
         bus.f9bfSample=note.velocity ? Byte(std::max(1,int(note.velocity*127+0.5f))) : 0;
         bus.work[0]=Byte(note.pitch);
@@ -71,6 +70,8 @@ public:
             bus.pcm[2*i+1]=Byte(((m>>8)&64) | ((m>>1)&63) | ((m&1)<<7));
         }
     }
+
+    std::optional<Note> activeNote() const noexcept { return active; }
 
     void reset() {
         mixer.reset();

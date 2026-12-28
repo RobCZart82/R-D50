@@ -70,13 +70,23 @@ build/probe --resume-checkpoint 512 < "$input"
 build/probe --resume-checkpoint 512 --extra-ae92 1 < "$input"
 ```
 
-The decimal instruction budget ranges from 1 to 65536. The global 65536 limit includes boot. Exit 0 means the requested steps completed. Exit 1 indicates a load failure, instruction fault or the global limit. Exit 2 indicates invalid arguments. PC identifies the next instruction on completion or the fault site. A rejected access reports only its direction and address.
+The decimal instruction budget ranges from 1 to 65536. The global 65536 limit includes boot. Exit 0 means the requested steps completed. Exit 1 indicates a load failure, instruction fault or the global limit. Exit 2 indicates invalid arguments. PC and SP describe the state before the next instruction or before the faulting instruction. A rejected access reports only its direction and address.
 
-The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
+The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). For accepted pairs, `changed` counts pairs where A differed from the load after any intervening instruction, even if later restored. `switched` counts pairs where the register bank or RSS changed, regardless of value. The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
+
+To compare both continuations from a single snapshot, prepare a checkpoint with at most 126 stores and run this command.
+
+```sh
+build/probe --compare-checkpoint 512 < "$HOME/Library/Application Support/R-D50/checkpoint.bin"
+```
+
+This offline experiment uses bank 4 and flat RAM. Both runs start from reset with the same instruction budget. The trial permits one extra guarded store. Exit 0 (`advanced=1`) means the trial accepted the AE92 write to F800 at the baseline rejection step with matching SP and boot length. Check the trial stop separately for a later fault. Exit 1 means no such advance or an input failure. Invalid arguments return 2. Keep the packed file private.
 
 ## Optional diagnostic VST3
 
-**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use at most 256 note events per block and an integer sample rate from 32 to 384 kHz.
+**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use an integer sample rate from 32 to 384 kHz.
+
+Both VST3 modules accept up to 16384 total host events per audio block. Supply note events in nondecreasing sample order. At a shared sample position the final monophonic state determines the sound, including retriggers. An invalid note, out-of-order note or oversized event list silences the entire block and stops playback.
 
 For Apple Silicon, open the latest successful [Core run on main](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush) with an **R-D50-Diagnostic-arm64.zip** artifact. Extract it and follow the REAPER check below. The macOS job verifies the signature and repeats the six host tests on the extracted copy before upload. This is a temporary development artifact with an ad hoc signature and no notarization. If macOS blocks it, use a local build.
 

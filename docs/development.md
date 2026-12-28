@@ -10,7 +10,7 @@ Static review of [ba877e5](https://github.com/RobCZart82/R-D50/commit/ba877e537c
 
 [CheckpointExecution](../source/core/experimental_execution.hpp) pauses at the requested store. [CheckpointInstrument](../source/plugin/checkpoint.hpp) then starts a voice directly from the packed selection on Note On. The audio callback never advances the CPU. The first firmware-controlled sound requires a reproducible trace from a note through firmware execution to a device command that selects and starts a PCM region without a manually supplied range. Repeat with a changed note or patch and a no-note control. Compare the command and rendered onset, accounting for any boot activity.
 
-Next, run the existing bounded continuation probe locally with identical 2.22 input and zero versus one additional AE92 store. Record mapping, steps, PC, SP, pair counts and first blocked access. Check intervening accumulator changes and board decoding before assigning F800 or F9BF a device function. Keep the current instruction and store limits while testing. Establish timing and interrupt behavior before advancing the CPU continuously.
+Use `--compare-checkpoint` from #72 on a local 2.22 snapshot. Record mapping, steps, PC, SP, pair counts and first blocked access. Check intervening accumulator changes and board decoding before assigning F800 or F9BF a device function. Keep the current instruction and store limits while testing. Establish timing and interrupt behavior before advancing the CPU continuously.
 
 ### Host risks and proposed regression tests
 
@@ -18,7 +18,7 @@ These are follow-up tests for the [VST3 wrapper](../source/plugin/vst3.cpp), wit
 
 - **Project recall.** State methods return success without transferring data. Replacing the shared checkpoint can change a reopened project's sound. Test two instances with different selections across save and reload. Persist a versioned selection, store target and ROM identity. Keep ROM bytes private and report mismatches instead of silently substituting another selection.
 - **Discovery.** The current host test expects initialization to fail on bad input. For a scan-safe mode, test absent and truncated files, silent output with a visible status, and recovery after valid input is supplied outside audio processing. Isolate the macOS path before adding Windows support.
-- **Dense MIDI.** A 257th accepted note event or more than 4096 total events resets the synth and silences the entire block. Test 256/257 notes and 4096/4097 mixed events, including same-frame retriggers and a final Note Off. Compare with split blocks. Preserve ordering and avoid audio-thread allocation when batching.
+- **Dense MIDI (addressed in #73).** The monophonic wrapper now accepts up to 16384 host events. Revisit same-frame reduction before polyphony or firmware MIDI delivery.
 - **Playback fidelity.** The single voice replaces the previous note and sends identical samples to both outputs. Measure discontinuities at abrupt stops and retriggers, and check high-note aliasing at 44.1, 48 and 96 kHz. These are potential artifacts. Verify the A4 rate reference against hardware before treating it as a pitch model. Test overlapping note IDs and voice allocation separately from hardware fidelity.
 
 ## 2026-12-28 — Compare indexed loads with guarded AE92 stores after boot
@@ -30,6 +30,24 @@ Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a
 ## 2026-12-28 — Resume the packed checkpoint with a bounded probe
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
+
+## 2026-12-28 — Keep dense VST3 note blocks audible
+
+The old wrapper muted the whole block on note 257. Both monophonic instruments now render up to each note timestamp and apply the final same-frame action in host order. Matching uses pitch, channel and note ID. A same-frame start followed by a matching stop also cuts off an older voice. The wrapper uses constant event storage and accepts up to 16384 host events per block. Invalid ordering or a larger list still clears the entire block and resets playback. This reduction relies on immediate stops and must be revisited for polyphony or firmware MIDI delivery.
+
+The new host test failed on the old wrapper. It compares split and contiguous output at 256 and 257 notes and 4096, 4097 and 16384 mixed events. It checks stale IDs, retrigger cancellation, a final release, a late malformed offset and rejection at 16385. All 16 C++ suites, 27 Python unit tests, 43 probe cases and 12 Linux host combinations passed. Both modules also passed the host matrix under ASan and UBSan with leak checks off. No external sources or private data were used. A real REAPER run is still needed.
+
+## 2026-12-28 — Compare zero and one extra AE92 store on identical input
+
+Added --compare-checkpoint to run two independent, bounded resets from one private snapshot. Require matching boot lengths and an accepted AE92 transfer at the same instruction count and SP as the baseline rejection. Report both stopping points and the experimental mapping. A later fault remains visible. This does not identify a peripheral or establish firmware-controlled sound.
+
+The regression failed on the old command line. It covers a later F9BF read, repeated F800 writes, a different store site, malformed input, budget boundaries and a nonzero SP. All 16 C++ suites, 27 Python unit tests, 43 probe cases and 12 Linux VST3 host combinations passed. The probe cases also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. Next compare the private input and inspect the first blocked access without granting any new device behavior.
+
+## 2026-12-28 — Detect accumulator changes between AE9C and AE92
+
+The offline continuation probe reports the stack pointer alongside the stop PC. For each accepted pair it now checks whether the logical accumulator differed after any intervening instruction and whether the register bank or RSS changed. This catches changes that were undone before the store. A same-value write can still go undetected.
+
+The new regression failed against the previous probe. All 42 synthetic probe cases passed after the change, including restored values, equal-valued register switches, unfinished pairs and rejected stores. No bus permissions changed.
 
 ## 2026-12-28 — Preserve CPU and peripheral state at the selected AE92 store
 

@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstring>
 #include <new>
+#include <optional>
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #endif
@@ -38,7 +39,7 @@ class Plugin final : public IComponent, public IAudioProcessor, public IEditCont
     std::atomic<uint32> refs{1};
     Synth synth;
     using Note=d50::diagnostic::Note;
-    std::array<Note,Synth::maxNotes> notes{};
+    static constexpr int32 maxHostEvents=16384;
     bool initialized=false, active=false, playing=false, output=true, events=true;
     int32 format=kSample32, maximum=0;
 
@@ -54,20 +55,46 @@ class Plugin final : public IComponent, public IAudioProcessor, public IEditCont
         if (!playing) { mute(); return kResultOk; }
         auto* list=events ? data.inputEvents : nullptr;
         const int32 count=list ? list->getEventCount() : 0;
-        if (count<0 || count>4096) { mute(); return kResultFalse; }
-        unsigned used=0;
+        if (count<0 || count>maxHostEvents) { mute(); return kResultFalse; }
+        // Both instruments are monophonic with immediate stops. Only the
+        // final state at each frame can affect samples. Preserve retriggers.
+        int frame=0;
+        std::optional<Note> action;
+        auto renderUntil=[&](int end) {
+            if (!synth.process(channels[0]+frame,channels[1]+frame,end-frame,
+                               action ? &*action : nullptr,action ? 1 : 0)) return false;
+            action.reset();
+            frame=end;
+            return true;
+        };
         for (int32 i=0; i<count; ++i) {
             Event e{};
             if (list->getEvent(i,e)!=kResultOk) { mute(); return kResultFalse; }
             if (e.busIndex!=0 || (e.type!=Event::kNoteOnEvent && e.type!=Event::kNoteOffEvent))
                 continue;
-            if (used==notes.size()) { mute(); return kResultFalse; }
-            if (e.type==Event::kNoteOnEvent)
-                notes[used++]={e.sampleOffset,e.noteOn.channel,e.noteOn.pitch,e.noteOn.noteId,e.noteOn.velocity};
-            else
-                notes[used++]={e.sampleOffset,e.noteOff.channel,e.noteOff.pitch,e.noteOff.noteId,0};
+            Note n=e.type==Event::kNoteOnEvent
+                ? Note{e.sampleOffset,e.noteOn.channel,e.noteOn.pitch,e.noteOn.noteId,e.noteOn.velocity}
+                : Note{e.sampleOffset,e.noteOff.channel,e.noteOff.pitch,e.noteOff.noteId,0};
+            if (!d50::diagnostic::validNotes(&n,1,data.numSamples) || n.frame<frame ||
+                (n.frame>frame && !renderUntil(n.frame))) {
+                mute();
+                return kResultFalse;
+            }
+            n.frame=0;
+            if (n.velocity>0) action=n;
+            else {
+                const auto held=action ? action : synth.activeNote();
+                if (held && held->velocity>0 && held->matches(n)) {
+                    // A same-frame start and stop also cuts off any older voice.
+                    action=synth.activeNote();
+                    if (action) {
+                        action->frame=0;
+                        action->velocity=0;
+                    }
+                }
+            }
         }
-        if (!synth.process(channels[0],channels[1],data.numSamples,notes.data(),used)) {
+        if (!renderUntil(data.numSamples)) {
             mute();
             return kResultFalse;
         }

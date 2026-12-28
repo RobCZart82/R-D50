@@ -18,6 +18,8 @@ using namespace Steinberg::Vst;
 struct Events final : IEventList {
     int32 count=2;
     int32 end=220;
+    bool dense=false, mixed=false, badTail=false, cancel=false;
+    int32 offset=0, first=0, total=0;
     tresult queryInterface(const TUID,void**) override { return kNoInterface; }
     uint32 addRef() override { return 1; }
     uint32 release() override { return 1; }
@@ -25,6 +27,26 @@ struct Events final : IEventList {
     tresult addEvent(Event&) override { return kNotImplemented; }
     tresult getEvent(int32 i,Event& e) override {
         e={};
+        if (dense) {
+            i+=first;
+            const bool last=i==total-1;
+            const int32 frame=i==0 ? 23 : last ? end : 128;
+            e.sampleOffset=frame-offset;
+            if (last || i==total-2) {
+                e.type=Event::kNoteOffEvent;
+                e.noteOff.noteId=last ? 34 : cancel ? 77 : 99;
+                e.noteOff.pitch=69;
+                if (badTail && last) e.sampleOffset=5;
+            } else if (mixed && i>0 && i<total-3 && (i%2)) {
+                e.type=Event::kPolyPressureEvent;
+            } else {
+                e.type=Event::kNoteOnEvent;
+                e.noteOn.noteId=cancel && i==total-3 ? 77 : (i==total-3 || !i ? 34 : 99);
+                e.noteOn.pitch=69;
+                e.noteOn.velocity=i==total-3 || !i ? 1 : 0.25f;
+            }
+            return kResultOk;
+        }
         if (!i) {
             e.type=Event::kNoteOnEvent;
             e.noteOn.noteId=34;
@@ -74,6 +96,41 @@ int play(IComponent& c, IAudioProcessor& p, int rate) {
     const int peak=23+int(std::round(rate/1760.0));
     CHECK(l[23]>0 && l[peak]>0.06);
 #endif
+    const auto firstSample=l[23];
+    for (int count : {256,257,4096,4097,16384}) {
+        Events batch;
+        batch.dense=true;
+        batch.mixed=count>=4096;
+        batch.count=batch.total=count;
+        data.inputEvents=&batch;
+        CHECK(p.process(data)==kResultOk && out.silenceFlags==0 && l==r);
+        CHECK(l[23]==firstSample && l[128]==firstSample);
+        CHECK(std::all_of(l.begin()+220,l.end(),[](Sample x) { return x==0; }));
+        const auto whole=l;
+        // Repeat as two host blocks, splitting just before the retrigger.
+        data.numSamples=128;
+        batch.count=1;
+        CHECK(p.process(data)==kResultOk && l==r && std::equal(l.begin(),l.begin()+128,whole.begin()));
+        batch.count=count-1;
+        batch.first=1;
+        batch.offset=128;
+        CHECK(p.process(data)==kResultOk && l==r && std::equal(l.begin(),l.begin()+128,whole.begin()+128));
+        data.numSamples=256;
+        batch.first=batch.offset=0;
+        batch.count=count;
+        // Starting and stopping ID 77 on one frame must silence ID 34 too.
+        batch.cancel=true;
+        CHECK(p.process(data)==kResultOk && out.silenceFlags==0 && l==r && l[23]==firstSample);
+        CHECK(std::all_of(l.begin()+128,l.end(),[](Sample x) { return x==0; }));
+        batch.badTail=true;
+        CHECK(p.process(data)!=kResultOk && out.silenceFlags==3 && l==r);
+        CHECK(std::all_of(l.begin(),l.end(),[](Sample x) { return x==0; }));
+    }
+    notes.count=16385;
+    data.inputEvents=&notes;
+    l.fill(1);
+    CHECK(p.process(data)!=kResultOk && out.silenceFlags==3 && l==r && l[0]==0);
+    notes.count=2;
     data.inputEvents=nullptr;
     CHECK(p.process(data)==kResultOk && out.silenceFlags==3);
     data.inputEvents=&notes;
