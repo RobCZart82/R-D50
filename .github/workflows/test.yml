@@ -11,3 +11,20 @@ jobs:
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
       - run: python3 -m unittest -v
+  diagnostic-arm64:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: steinbergmedia/vst3_pluginterfaces
+          ref: 4f547e8e102b47de4a8b8aaf343c73b700786372
+          path: build/sdk/pluginterfaces
+          persist-credentials: false
+      - name: Load the signed diagnostic bundle on Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          python3 tools/build_diagnostic.py build/sdk

@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Resolve the diagnostic VST3 through its macOS bundle
+
+The Apple host now receives the bundle directory and loads its executable through Core Foundation. It checks the plug-in identifier and passes the plug-in bundle to bundleEntry. Previously the host opened the raw binary and supplied its own main bundle. The builder checks for arm64, signs the fresh bundle and verifies its signature before loading it.
+
+New Python tests check the macOS command order and stop before loading on each failed verification. Fifteen C++ suites, twenty-one Python tests and thirty-five probe cases passed on Linux. All six Linux VST3 combinations passed normally and with ASan and UBSan, leak detection off. The local environment cannot run macOS or REAPER. Next check the packaged artifact independently of the staging directory.
+
 ## 2026-12-28 — Build and dynamically load R-D50 Diagnostic as a VST3
 
 Added an optional single-component VST3 with a note input, stereo output and no editor. The Python builder targets arm64 macOS and x86-64 Linux, uses external Steinberg 3.8.1 interfaces and stages a fresh bundle without installing it. A separate host opens the binary and tests the factory, controller, audio processor, bus negotiation, note timing, silence, invalid inputs and processing restart. CTest registration requires an explicit SDK root. The standard Core job does not validate the module.
