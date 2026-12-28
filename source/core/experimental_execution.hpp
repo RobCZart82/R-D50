@@ -40,7 +40,9 @@ public:
         return report;
     }
 
-    bool load(std::istream& input) {
+    // Reserve any additional AE92 stores up front, in the same session.
+    // The packed target still determines where boot pauses.
+    bool load(std::istream& input, unsigned extraStores=0) {
         state.reset();
         auto read=[&](auto& bytes) {
             return bool(input.read(reinterpret_cast<char*>(bytes.data()),bytes.size()));
@@ -48,7 +50,8 @@ public:
         Memory<8> magic{};
         Memory<7> header{};
         if (!read(magic) || magic!=Memory<8>{'R','D','5','0','P','C','M','1'} ||
-            !read(header) || !header[0] || header[0]>127) return false;
+            !read(header) || !header[0] || header[0]>127 ||
+            extraStores>127u-header[0]) return false;
         auto number=[&](unsigned i)->unsigned {
             return header[i] | (header[i+1]<<8) | (header[i+2]<<16);
         };
@@ -58,7 +61,7 @@ public:
         auto image=std::make_unique<Bus>();
         if (!read(image->internal) || !read(image->firmware) || !read(image->pcm) ||
             input.peek()!=std::istream::traits_type::eof() || input.bad()) return false;
-        const auto options=prepareCheckpoint(*image,header[0],0);
+        const auto options=prepareCheckpoint(*image,header[0]+extraStores,0);
         auto session=F8Session::create(*image,options);
         if (!session) return false;
         state=std::make_unique<State>(std::move(image),*session,region);

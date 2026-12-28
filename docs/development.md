@@ -2,6 +2,16 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Compare indexed loads with guarded AE92 stores after boot
+
+The optional --extra-ae92 allowance shares the limit of 127 accepted stores with the packed checkpoint. During continuation count successful bank 4 AE9C indexed loads, pairs with the next accepted AE92 store and matching values. Only the most recent load can contribute to one pair. No payloads are printed. The VST3 and default bus acquire no additional permissions.
+
+Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a different store site and the combined ceiling. Sixteen C++ suites, twenty-seven Python tests, forty-one probe cases and both Linux VST3s passed. The CLI and Checkpoint module also passed ASan and UBSan with leak checks off. No local 2.22 archive or REAPER was available. Equality cannot identify the device or prove data flow.
+
+## 2026-12-28 — Resume the packed checkpoint with a bounded probe
+
+Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
+
 ## 2026-12-28 — Preserve CPU and peripheral state at the selected AE92 store
 
 Moved the packed input loader into CheckpointExecution. The bus, CPU and F8 session now remain together after boot. Offline callers can step from the next instruction without replaying the reset, renewing any permission or resetting the 65536-instruction budget. A fault ends stepping. The VST3 still parks the CPU before playback.

@@ -60,6 +60,20 @@ With `--verify`, the helper passes the exact candidate bytes to `build/probe --c
 
 The build uses synthetic bytes in an isolated temporary home directory, checks two rejected inputs and tests playback at three rates in both sample formats. No private input is needed for the build.
 
+### Continue from a private checkpoint offline
+
+Rebuild the probe and use the private input prepared above. Each invocation boots once to the configured AE92 store and continues the same CPU and bus in memory. It does not change the file or the VST3.
+
+```sh
+input="$HOME/Library/Application Support/R-D50/checkpoint.bin"
+build/probe --resume-checkpoint 512 < "$input"
+build/probe --resume-checkpoint 512 --extra-ae92 1 < "$input"
+```
+
+The decimal instruction budget ranges from 1 to 65536. The global 65536 limit includes boot. Exit 0 means the requested steps completed. Exit 1 indicates a load failure, instruction fault or the global limit. Exit 2 indicates invalid arguments. PC identifies the next instruction on completion or the fault site. A rejected access reports only its direction and address.
+
+The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
+
 ## Optional diagnostic VST3
 
 **R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use at most 256 note events per block and an integer sample rate from 32 to 384 kHz.
