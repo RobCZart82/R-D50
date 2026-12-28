@@ -8,6 +8,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <iostream>
+#include <limits>
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #endif
@@ -233,6 +234,12 @@ int main(int argc,char** argv) {
         CHECK(view->checkSizeConstraint(&rect)==kResultOk && rect.getHeight()==w*3/8);
         CHECK(view->onSize(&rect)==kResultOk);
     }
+    constexpr auto hi=std::numeric_limits<int32>::max();
+    ViewRect overflow(std::numeric_limits<int32>::min(),0,hi,50);
+    CHECK(view->onSize(&overflow)==kInvalidArgument);
+    ViewRect corner(hi-1,0,hi,20);
+    CHECK(view->checkSizeConstraint(&corner)==kInvalidArgument && corner.bottom==20);
+    CHECK(view->getSize(&rect)==kResultOk && rect.getWidth()==3840 && rect.getHeight()==1440);
     CHECK(view->release()==0);
 #endif
     edit->release();

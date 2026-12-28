@@ -65,6 +65,7 @@ struct Cpu {
     Byte accumulator() const { return registers[axIndex()+1]; }
     Byte& accumulator() { return registers[axIndex()+1]; }
     Byte& counterC() { return registers[axIndex()+2]; }
+    Byte counterB() const { return registers[axIndex()+3]; }
     Byte& counterB() { return registers[axIndex()+3]; }
     // The low encoding bit selects the upper four register pairs.
     static constexpr unsigned pairIndex(Byte code) {
@@ -128,6 +129,15 @@ struct Cpu {
         return Status::ran;
     }
 
+    // Shared by the 0A decoder and the optional offline address trace.
+    std::optional<Word> immediateIndexedAddress(const Bus& b, unsigned selector) const {
+        if (selector>=4) return {};
+        const auto lo=b.read(Word(pc+2)), hi=b.read(Word(pc+3));
+        if (!lo || !hi) return {};
+        const Word indices[]={pair(DE),accumulator(),pair(HL),counterB()};
+        return Word((*lo | (*hi<<8))+indices[selector]);
+    }
+
     Status indexed(Bus& b, Byte prefix) {
         const auto mode=b.read(Word(pc+1));
         if (!mode) return Status::unmapped;
@@ -157,10 +167,9 @@ struct Cpu {
             length=2;
         } else { // 0A, 16-bit immediate plus register.
             if (selector>=4) return Status::unsupported;
-            const auto lo=b.read(Word(pc+2)), hi=b.read(Word(pc+3));
-            if (!lo || !hi) return Status::unmapped;
-            const Word indices[]={pair(DE),accumulator(),pair(HL),counterB()};
-            address=Word((*lo | (*hi<<8))+indices[selector]);
+            const auto effective=immediateIndexedAddress(b,selector);
+            if (!effective) return Status::unmapped;
+            address=*effective;
             length=4;
         }
         if (!indexedByte(b,address,operation,memoryDst)) return Status::unmapped;

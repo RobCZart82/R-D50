@@ -74,6 +74,8 @@ The decimal instruction budget ranges from 1 to 65536. The global 65536 limit in
 
 The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). For accepted pairs, `changed` counts pairs where A differed from the load after any intervening instruction, even if later restored. `switched` counts pairs where the register bank or RSS changed, regardless of value. The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
 
+If the last accepted extra store is paired, `source` gives the logical CPU address used by the latest AE9C load and `intervening` counts completed instructions strictly between the load and store. A later unpaired store clears that result. A logical address alone does not identify a physical chip.
+
 To compare both continuations from a single snapshot, prepare a checkpoint with at most 126 stores and run this command.
 
 ```sh
@@ -202,6 +204,40 @@ The comparison requires exactly N events per run and checks each instruction cou
 Run `python3 tools/check.py /path/to/d50.zip --compare-ae92 1` after rebuilding the probe. Choose 1–127 writes. This standalone mode checks the first N accepted AE92 payloads in order across internal and mirrored resets with zero and one extra poll. Each path gets a fresh bus and a 65536-instruction limit. Only the internal zero-poll reference bytes are retained for comparison in memory. The report never prints their values.
 
 Exit 0 requires all four prefixes to match in full. Exit 1 reports the first failing path and either the one-based index of the first difference or the number of writes completed before an early stop. Exit 2 indicates invalid input or a setup error. Use the existing I/O comparison separately for timing and subsequent stops. Equal bytes alone do not identify their hardware function.
+
+### Compare indexed sources as well as payloads
+
+Run this offline check on the verified private ZIP without preparing a PCM selection.
+
+```sh
+python3 tools/check.py /path/to/d50.zip --compare-ae92-sources 2
+```
+
+Choose 2–127 stores. Only the first may lack an AE9C load. For each accepted store compare the payload, cumulative indexed load count and the latest paired load across the same four paths. The load comparison includes logical address, loaded byte, register bank, RSS, intervening instruction count and observed accumulator changes or switches. Superseded loads contribute only to the count.
+
+Exit 0 means these observations agree across paths. Check `equal` against `paired` separately to see how often a stored value matched its paired load. The first and last logical addresses and aggregate counts are public in the report. Values stay in memory. Exit 1 signals an incomplete run, a missing pair or a difference at the reported one-based store. Invalid arguments return 2. This cannot establish device semantics or MIDI control.
+
+### Test whether one AE9C load affects an AE92 store
+
+Rebuild the probe and use a private ZIP. Choose a one-based store number from 1 to 127. The first store can occur before any indexed load, so start with store 2.
+
+```sh
+python3 tools/check.py /path/to/d50.zip --ae92-route 2
+python3 tools/check.py /path/to/d50.zip --ae92-route 2 --test-flow
+```
+
+The first command follows the internal reset with flat RAM, bank 4, zero retries and zero extra polls. It reports the latest paired logical load address, one-based instruction numbers from reset, the intervening instruction count and accumulator observations. Exit 0 means the selected pair was reached. A fault, unpaired store or 65536-step ceiling returns 1. Invalid arguments return 2.
+
+The optional experiment repeats the control run and then flips one bit of the emulated accumulator immediately after that load in each of eight independent replays. The original archive stays unchanged. Each run has the same instruction ceiling. The report contains counts only for the eight trials.
+
+| Result | Meaning |
+| --- | --- |
+| `preserved` | Exactly the corresponding output bit changed. |
+| `unchanged` | The store value stayed the same. |
+| `transformed` | A different set of output bits changed. |
+| `diverged` | The replay faulted or lost alignment in PC, SP, register selection or the selected transfer. |
+
+With `--test-flow`, exit 0 also requires a reproducible control, equal original load and store bytes and eight preserved changes. This tests one value and its eight immediate variants. It cannot identify the device or prove a MIDI-to-voice mapping. The experiment is confined to the CLI.
 
 ### Offline AE92 to PCM signal check
 

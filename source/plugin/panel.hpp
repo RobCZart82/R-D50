@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <string>
 
 namespace rdpanel {
@@ -9,6 +11,26 @@ using Color=unsigned;
 constexpr int width=1280;
 inline int height(int mode) { return mode==1 ? 240 : 480; }
 constexpr Color ink=0xe6e6e1, muted=0xb3b9c1, mint=0x65dbbd, dark=0x11151a;
+
+// ViewRect uses signed 32-bit coordinates. Validate before calling its
+// subtraction-based accessors or committing a host resize.
+template<class Rect>
+bool validSize(const Rect& r) {
+    constexpr auto max=std::numeric_limits<std::int32_t>::max();
+    auto w=std::int64_t(r.right)-r.left, h=std::int64_t(r.bottom)-r.top;
+    return w>0 && w<=max && h>0 && h<=max;
+}
+
+template<class Rect>
+bool constrain(Rect& r,int mode) {
+    constexpr auto max=std::numeric_limits<std::int32_t>::max();
+    auto w=std::clamp<std::int64_t>(std::int64_t(r.right)-r.left,640,3840);
+    auto h=(w*height(mode)+width/2)/width;
+    if(r.left+w>max || r.top+h>max) return false;
+    r.right=std::int32_t(r.left+w);
+    r.bottom=std::int32_t(r.top+h);
+    return true;
+}
 
 // The audio thread publishes a single coherent note snapshot per block.
 struct State {

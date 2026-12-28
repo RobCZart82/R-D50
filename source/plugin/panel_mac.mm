@@ -113,7 +113,7 @@ class Editor final : public IPlugView {
         view->mode=next;
         view.needsDisplay=YES;
         ViewRect request=size;
-        checkSizeConstraint(&request);
+        if(checkSizeConstraint(&request)!=kResultOk) return;
         if(frame) frame->resizeView(this,&request);
     }
 public:
@@ -154,18 +154,14 @@ public:
     }
     tresult getSize(ViewRect* r) override { if(!r) return kInvalidArgument; *r=size; return kResultOk; }
     tresult onSize(ViewRect* r) override {
-        if(!r || r->getWidth()<=0 || r->getHeight()<=0) return kInvalidArgument;
+        if(!r || !validSize(*r)) return kInvalidArgument;
         size=*r;
         [view setFrameSize:NSMakeSize(size.getWidth(),size.getHeight())];
         view.needsDisplay=YES;
         return kResultOk;
     }
     tresult checkSizeConstraint(ViewRect* r) override {
-        if(!r) return kInvalidArgument;
-        int w=std::clamp<int>(r->getWidth(),640,3840);
-        r->right=r->left+w;
-        r->bottom=r->top+(w*height(mode)+640)/1280;
-        return kResultOk;
+        return r && constrain(*r,mode) ? kResultOk : kInvalidArgument;
     }
     tresult canResize() override { return kResultTrue; }
     tresult setFrame(IPlugFrame* f) override {

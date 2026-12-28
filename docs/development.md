@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Validate editor sizes before updating the native view
+
+Compute host rectangle dimensions in 64 bits before using the SDK's signed 32-bit accessors. Keep the existing width limits and aspect ratios. Reject an unrepresentable edge without partially modifying a proposed rectangle. Added a macOS host regression to check that an invalid resize leaves the previous size intact.
+
+All 17 C++ suites, 27 Python unit tests, 48 synthetic probe cases and 12 Linux host combinations passed. The panel and probe tests passed ASan and UBSan with leak checks off. All three SVG previews matched byte for byte. Native attachment and interactive resizing still require macOS validation.
+
 ## 2026-12-28 — Compare indexed loads with guarded AE92 stores after boot
 
 The optional --extra-ae92 allowance shares the limit of 127 accepted stores with the packed checkpoint. During continuation count successful bank 4 AE9C indexed loads, pairs with the next accepted AE92 store and matching values. Only the most recent load can contribute to one pair. No payloads are printed. The VST3 and default bus acquire no additional permissions.
@@ -17,6 +23,30 @@ Added --resume-checkpoint for the same private input as the audition module. Cou
 Shared C++ geometry drives AppKit and 3840-wide SVG fixtures. Classic and Editor show MIDI activity. Rack requests a shorter view. A lock-free snapshot separates drawing from audio processing. Output trim is local to the instance. No firmware display, LA editing or MIDI injection is implied.
 
 Local Linux tests covered slider limits, tab selection, a full gain ramp in each direction and three vector renders. Both audio-only modules passed the six host combinations each. The macOS host test checks view creation and sizing. Next check attachment, dragging, display changes and repeated close/reopen in native REAPER on Retina hardware.
+
+## 2026-12-28 — Check AE9C sources across reset and poll variants
+
+Added --compare-ae92-sources for 2–127 stores. Compare each payload and its latest paired load across internal and mirrored resets with zero and one extra poll. Only the first store may be unpaired. A successful comparison means the paths agree, even when each one changes the accumulator before storing. Only aggregate counts and logical addresses leave the probe.
+
+The new test failed on the old command line. It demonstrates equal payloads masking different addresses, different instruction gaps and overwritten inputs. All 16 C++ suites, 27 Python unit tests, 45 probe cases and 12 Linux host combinations passed. The probe suite also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. Next run the private comparison before assigning a role to the writes.
+
+## 2026-12-28 — Test the effect of each loaded bit in isolated replays
+
+Added the opt-in --test-flow suffix to --ae92-route. Verify an unchanged replay, then flip one accumulator bit just after the selected load in each of eight fresh runs. Compare PC, SP, register bank and RSS at every step. Report aggregate outcomes without printing operand bytes. No change reaches the original image, normal bus or VST3.
+
+The old CLI rejected the new test. Synthetic direct copies preserved all eight changes. A same-value overwrite preserved none despite matching passive observations. Further tests cover masks, arithmetic, altered branches, a zero load, the last store and multiple loads before one store. All 16 C++ suites, 27 Python unit tests, 48 probe cases and 12 Linux host combinations passed. The probe suite also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. The next check is a paired transfer on the private input before interpreting any hardware function.
+
+## 2026-12-28 — Locate the load behind a selected AE92 store
+
+Added --ae92-route for the flat internal reset with bank 4 and zero extra polls. Record the bounded instruction path privately and report the last paired AE9C address, one-based steps from reset and accumulator observations at a selected store. Reject unpaired stores and stop at the first fault or the shared 65536-instruction ceiling.
+
+The new regression failed before implementation. All 46 synthetic probe cases passed after the change. The tests cover the first and last allowed targets, an unpaired store following a pair, a blocked F9BF read, a different F800 write site, register switches and budget exhaustion.
+
+## 2026-12-28 — Trace the effective AE9C address before a guarded AE92 store
+
+Shared the CPU's 0A effective address calculation with the offline probe. The latest accepted continuation store reports a logical source address and the number of completed intervening instructions when paired. The trace never reads the data operand a second time. No additional memory access is accepted by the bus.
+
+The new test failed on the previous probe. All 44 probe cases passed after the change, including register bank 2 with RSS set, 16-bit wrap to zero, internal RAM, a rejected F800 read and an unfinished pair. An address match alone cannot establish data flow or board decoding.
 
 ## 2026-12-28 — Keep dense VST3 note blocks audible
 
