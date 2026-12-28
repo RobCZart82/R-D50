@@ -1,4 +1,11 @@
+#ifdef RD50_CHECKPOINT
+#include "checkpoint.hpp"
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#else
 #include "diagnostic.hpp"
+#endif
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstevents.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
@@ -13,8 +20,15 @@ using namespace Steinberg;
 using namespace Steinberg::Vst;
 
 namespace {
+#ifdef RD50_CHECKPOINT
+using Synth=d50::experimental::CheckpointInstrument;
+constexpr TUID cid=INLINE_UID(0x9CC8AA28,0x24B04736,0x8B7012D2,0xA688CC75);
+constexpr auto name="R-D50 Checkpoint";
+#else
+using Synth=d50::diagnostic::Instrument;
 constexpr TUID cid=INLINE_UID(0x331A5E7C,0xBED34CE4,0xB20A8306,0x7B3D2552);
 constexpr auto name="R-D50 Diagnostic";
+#endif
 constexpr auto vendor="R-D50 Project";
 bool same(const char* a, const char* b) { return a && b && !std::memcmp(a,b,sizeof(TUID)); }
 
@@ -22,9 +36,9 @@ bool same(const char* a, const char* b) { return a && b && !std::memcmp(a,b,size
 class Plugin final : public IComponent, public IAudioProcessor, public IEditController,
                      public IProcessContextRequirements {
     std::atomic<uint32> refs{1};
-    d50::diagnostic::Instrument synth;
+    Synth synth;
     using Note=d50::diagnostic::Note;
-    std::array<Note,d50::diagnostic::Instrument::maxNotes> notes{};
+    std::array<Note,Synth::maxNotes> notes{};
     bool initialized=false, active=false, playing=false, output=true, events=true;
     int32 format=kSample32, maximum=0;
 
@@ -86,6 +100,17 @@ public:
     }
     tresult initialize(FUnknown*) override {
         if (initialized) return kResultFalse;
+#ifdef RD50_CHECKPOINT
+        try {
+            const char* home=std::getenv("HOME");
+            if (!home || home[0]!='/') return kResultFalse;
+            std::ifstream input(std::string(home)+"/Library/Application Support/R-D50/checkpoint.bin",
+                                std::ios::binary);
+            if (!input || !synth.load(input)) return kResultFalse;
+        } catch (...) {
+            return kResultFalse;
+        }
+#endif
         initialized=output=events=true;
         return kResultOk;
     }
