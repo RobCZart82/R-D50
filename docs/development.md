@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Compare AE92 write values across four reset paths in memory
+
+Added --compare-ae92 to complement the address-only timelines. Each path gets a fresh bus and bounded execution. Compare the first N accepted bytes against the internal zero-poll reference. Report only the first differing ordinal or the length of an incomplete run. The ordinary probe and VST3 keep their existing behavior.
+
+The new test failed on the previous probe. It covers 127 matching writes, a payload-only divergence on the second store, incomplete execution and invalid counts. Fifteen C++ suites, twenty-three Python tests, thirty-eight CLI cases and six Linux module checks passed. The CLI and bridge passed ASan and UBSan with leak checks off. These synthetic tests cannot confirm a real 2.22 transfer or REAPER playback. The preceding main macOS job was cancelled twice before executing any steps, though both pre-merge ARM64 checks passed.
+
 ## 2026-12-28 — Check a local IC30 window after a bounded AE92 checkpoint
 
 Added a dedicated offline probe mode for the flat zero-poll reset. The selected AE92 store gates a caller-selected region through the clocked mixer. Both channels must reproduce 256 decoded words at test gain and fall silent on the next frame. The probe reports varying, constant or unreached without exporting audio or bytes. The trigger ignores the payload. This is a wiring experiment with no inferred voice map or hardware timing.
