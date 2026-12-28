@@ -47,11 +47,25 @@ public:
     // No result means no CPU step. A decoder may decline any sequence.
     template<class Decode>
     std::optional<Result> step(std::uint64_t tick, Decode&& decode) {
+        return advance(tick,false,[&](const F8Step& report) { return decode(*report.sequence); });
+    }
+
+    // Also deliver standalone F800 stores, including zero, in CPU order.
+    // The decoder sees the transfer type or complete sequence synchronously.
+    template<class Decode>
+    std::optional<Result> stepWrites(std::uint64_t tick, Decode&& decode) {
+        return advance(tick,true,decode);
+    }
+
+private:
+    template<class Decode>
+    std::optional<Result> advance(std::uint64_t tick, bool standalone, Decode&& decode) {
         if (pending || tick<lastTick || !bus.captureF8) return {};
         lastTick=tick;
         const auto report=session.step(cpu,bus);
-        if (!report.sequence) return Result{report.status,Delivery::none};
-        pending=decode(*report.sequence);
+        if (report.status!=Status::ran || (!report.sequence && !(standalone && report.forwarded)))
+            return Result{report.status,Delivery::none};
+        pending=decode(report);
         if (!pending) return Result{report.status,Delivery::ignored};
         pending->tick=tick;
         return Result{report.status,retry() ? Delivery::scheduled : Delivery::rejected};

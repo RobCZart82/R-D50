@@ -143,4 +143,58 @@ int main() {
         CHECK(!fault.f9bfSample);
         fault.nextF8Store.reset();
     }
+
+    // A status read, one busy poll and a follow-up lead to two AE92 stores.
+    // Only the test decoder gives these standalone transfers an audio meaning.
+    static Bus stream;
+    setup(stream,4);
+    stream.bank=4;
+    stream.captureF8=true;
+    const Byte jump[]={0x2c,0x38,0xae};
+    std::copy_n(jump,sizeof jump,stream.internal.begin()+0x116);
+    const Byte poll[]={9,0xf0,0xbf,0xf9,3,0xb9,0xf9,9,0xf1,0,0xf8,
+                       0xb9,0x85,0x2c,0x92,0xae};
+    std::copy_n(poll,sizeof poll,stream.firmware.begin()+0xae38);
+    const Byte repeat[]={9,0xf1,0,0xf8,0xb9,0,0x2c,0x92,0xae};
+    std::copy_n(repeat,sizeof repeat,stream.firmware.begin()+0xae92);
+    Cpu runner(stream);
+    ma.reset();
+    options.retries=0;
+    options.polls=1;
+    options.afterSample=0;
+    options.forwardAfter=true;
+    options.ae92Remaining=2;
+    auto flow=Bridge::create(runner,stream,ma,options);
+    CHECK(flow);
+    using Transfer=F8Step::Transfer;
+    unsigned writes=0;
+    bool valid=true;
+    auto receive=[&](const F8Step& step)->std::optional<TimedEvent> {
+        ++writes;
+        if (writes==1) valid &= step.transfer==Transfer::initial && step.forwarded==0x40;
+        else if (writes==2) valid &= step.sequence==Memory<5>{1,0,2,4,2};
+        else if (writes==3) valid &= step.transfer==Transfer::followUp && step.forwarded==0;
+        else {
+            valid &= step.transfer==Transfer::ae92 && step.forwarded==(writes==4 ? 0x85 : 0);
+            if (writes==4) return TimedEvent{0,0,Kind::start,{0,2,0},48000};
+            return TimedEvent{0,0,Kind::stop};
+        }
+        return {};
+    };
+    for (unsigned i=0; i<15; ++i) {
+        result=flow->stepWrites(0,receive);
+        CHECK(result && result->status==Status::ran);
+    }
+    CHECK(runner.pc==0xae92 && writes==3 && valid);
+    result=flow->stepWrites(1,receive);
+    CHECK(result && result->delivery==Delivery::scheduled);
+    for (unsigned i=0; i<3; ++i) result=flow->stepWrites(4,receive);
+    CHECK(result && result->delivery==Delivery::rejected && valid && writes==5);
+    CHECK(!flow->stepWrites(4,receive) && runner.pc==0xae96);
+    CHECK(ma.render(stream,pcm,l.data(),r.data(),4));
+    CHECK(l[0]==0 && l[1]==1 && l[2]==0.5f && l[3]==1);
+    CHECK(flow->retry() && ma.render(stream,pcm,l.data(),r.data(),4));
+    CHECK(l[0]==0 && r[0]==0);
+    for (unsigned i=0; i<3; ++i) result=flow->stepWrites(5,receive);
+    CHECK(result && result->status==Status::unmapped && writes==5);
 }

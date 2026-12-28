@@ -77,6 +77,7 @@ public:
         if (atAE92 && !b.expectedForward && result==Status::ran) {
             --ae92Remaining;
             report.transfer=F8Step::Transfer::ae92;
+            report.forwarded=expected;
         } else if (expected && !b.expectedForward) {
             if (followUpStore && result==Status::ran && pollSite==0xae38 && start==0xae3f)
                 reachedAE3F=true;
