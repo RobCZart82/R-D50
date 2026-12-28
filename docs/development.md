@@ -12,6 +12,18 @@ Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
 
+## 2026-12-28 — Compare zero and one extra AE92 store on identical input
+
+Added --compare-checkpoint to run two independent, bounded resets from one private snapshot. Require matching boot lengths and an accepted AE92 transfer at the same instruction count and SP as the baseline rejection. Report both stopping points and the experimental mapping. A later fault remains visible. This does not identify a peripheral or establish firmware-controlled sound.
+
+The regression failed on the old command line. It covers a later F9BF read, repeated F800 writes, a different store site, malformed input, budget boundaries and a nonzero SP. All 16 C++ suites, 27 Python unit tests, 43 probe cases and 12 Linux VST3 host combinations passed. The probe cases also passed ASan and UBSan with leak detection off. No local 2.22 archive or REAPER was available. Next compare the private input and inspect the first blocked access without granting any new device behavior.
+
+## 2026-12-28 — Detect accumulator changes between AE9C and AE92
+
+The offline continuation probe reports the stack pointer alongside the stop PC. For each accepted pair it now checks whether the logical accumulator differed after any intervening instruction and whether the register bank or RSS changed. This catches changes that were undone before the store. A same-value write can still go undetected.
+
+The new regression failed against the previous probe. All 42 synthetic probe cases passed after the change, including restored values, equal-valued register switches, unfinished pairs and rejected stores. No bus permissions changed.
+
 ## 2026-12-28 — Preserve CPU and peripheral state at the selected AE92 store
 
 Moved the packed input loader into CheckpointExecution. The bus, CPU and F8 session now remain together after boot. Offline callers can step from the next instruction without replaying the reset, renewing any permission or resetting the 65536-instruction budget. A fault ends stepping. The VST3 still parks the CPU before playback.

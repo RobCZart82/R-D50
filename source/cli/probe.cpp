@@ -8,6 +8,7 @@
 #include <iostream>
 #include <iomanip>
 #include <string_view>
+#include <sstream>
 
 namespace {
 // Use the same input parser and renderer as the optional instrument.
@@ -39,59 +40,129 @@ int checkAudition() {
     return varying ? 0 : 1;
 }
 
+// Observe the logical accumulator after completed instructions only.
+// A switch can change the physical register even when the value is equal.
+struct LoadPairs {
+    unsigned indexed=0, paired=0, equal=0, changed=0, switched=0;
+    struct Load {
+        d50::Byte value, bank;
+        bool alternate, changed=false, switched=false;
+    };
+    std::optional<Load> pending;
+
+    void observe(const d50::Cpu& cpu, bool atLoad, const d50::experimental::F8Step& report) {
+        if (atLoad) {
+            ++indexed;
+            pending=Load{cpu.accumulator(),cpu.registers.bank(),cpu.alternate};
+        } else if (pending) {
+            if (report.transfer==d50::experimental::F8Step::Transfer::ae92) {
+                ++paired;
+                equal+=report.forwarded==pending->value;
+                changed+=pending->changed;
+                switched+=pending->switched;
+                pending.reset();
+            } else {
+                pending->changed |= cpu.accumulator()!=pending->value;
+                pending->switched |= cpu.registers.bank()!=pending->bank || cpu.alternate!=pending->alternate;
+            }
+        }
+    }
+};
+
+struct StoreSite {
+    unsigned step;
+    d50::Word sp;
+};
+
 // Continue only the packed experimental reset. Never print data bytes.
+struct Continuation {
+    d50::experimental::CheckpointExecution execution;
+    unsigned boot=0, initialWrites=0;
+    std::optional<StoreSite> firstStore;
+    LoadPairs pairs;
+    d50::Word pc=0, sp=0;
+    std::string_view stop="budget";
+
+    bool run(std::istream& input, unsigned budget, unsigned extra) {
+        if (!execution.load(input,extra)) return false;
+        boot=execution.steps();
+        initialWrites=execution.writes();
+        const auto& cpu=*execution.cpu();
+        while (execution.steps()-boot<budget) {
+            pc=cpu.pc;
+            sp=cpu.sp;
+            const bool atLoad=extra && pc==0xae9c && execution.bus()->bank==4 &&
+                              execution.bus()->read(pc)==0x0a && execution.bus()->read(pc+1)==0x30;
+            const auto report=execution.step();
+            if (!report || report->status!=d50::Status::ran) {
+                stop=!report ? "limit" : report->status==d50::Status::unsupported ? "unsupported" :
+                     report->status==d50::Status::unmapped ? "unmapped" : "stack";
+                return true;
+            }
+            if (report->transfer==d50::experimental::F8Step::Transfer::ae92 && !firstStore)
+                firstStore=StoreSite{execution.steps()-1,sp};
+            if (extra) pairs.observe(cpu,atLoad,*report);
+        }
+        pc=cpu.pc;
+        sp=cpu.sp;
+        return true;
+    }
+
+    void print(const char* label, bool details) const {
+        const auto& cpu=*execution.cpu();
+        std::cout << label << " boot=" << std::dec << boot << " resumed=" << execution.steps()-boot
+                  << " PC=" << std::hex << std::setfill('0') << std::setw(4) << pc << " stop=" << stop;
+        if (cpu.unmappedData)
+            std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
+        if (details)
+            std::cout << std::dec << " extra=" << execution.writes()-initialWrites
+                      << " indexed=" << pairs.indexed << " paired=" << pairs.paired
+                      << " equal=" << pairs.equal << " changed=" << pairs.changed
+                      << " switched=" << pairs.switched;
+        std::cout << " SP=" << std::hex << std::setw(4) << sp << '\n';
+    }
+};
+
+std::optional<bool> compareCheckpoint(unsigned budget) {
+    // Read a single bounded snapshot, including from a non-seekable pipe.
+    std::string packed(d50::experimental::CheckpointExecution::packedSize,'\0');
+    if (!std::cin.read(packed.data(),packed.size()) ||
+        std::cin.peek()!=std::istream::traits_type::eof() || std::cin.bad()) return {};
+    std::istringstream input(packed);
+    Continuation baseline, trial;
+    if (!baseline.run(input,budget,0)) return {};
+    input.clear();
+    input.seekg(0);
+    if (!trial.run(input,budget,1)) return {};
+    baseline.print("Baseline",false);
+    trial.print("Trial",true);
+    const auto& cpu=*baseline.execution.cpu();
+    const bool advanced=baseline.boot==trial.boot && baseline.stop=="unmapped" &&
+        baseline.pc==0xae92 && cpu.unmappedData==0xf800 && cpu.attemptedWrite &&
+        trial.firstStore && trial.firstStore->step==baseline.execution.steps() &&
+        trial.firstStore->sp==baseline.sp;
+    std::cout << "Mapping bank=4 layout=flat advanced=" << advanced << '\n';
+    return advanced;
+}
+
 int resumeCheckpoint(int argc, char** argv) {
+    const bool compare=std::string_view(argv[1])=="--compare-checkpoint";
     unsigned budget=0, extra=0;
-    if (argc!=3 && (argc!=5 || std::string_view(argv[3])!="--extra-ae92" ||
+    if (argc!=3 && (compare || argc!=5 || std::string_view(argv[3])!="--extra-ae92" ||
                    !d50::experimental::decimal(argv[4],extra) || !extra || extra>126)) return 2;
     if (!d50::experimental::decimal(argv[2],budget) || !budget || budget>65536)
         return 2;
-    d50::experimental::CheckpointExecution execution;
-    if (!execution.load(std::cin,extra)) {
-        std::cout << "Checkpoint load failed\n";
-        return 1;
-    }
-    const auto boot=execution.steps();
-    const auto& cpu=*execution.cpu();
-    const char* stop="budget";
-    bool complete=true;
-    const auto initialWrites=execution.writes();
-    unsigned indexed=0, paired=0, equal=0;
-    std::optional<d50::Byte> lastLoad;
-    auto pc=cpu.pc;
-    while (execution.steps()-boot<budget) {
-        pc=cpu.pc;
-        const bool atLoad=extra && pc==0xae9c && execution.bus()->bank==4 &&
-                          execution.bus()->read(pc)==0x0a && execution.bus()->read(pc+1)==0x30;
-        const auto report=execution.step();
-        if (!report || report->status!=d50::Status::ran) {
-            complete=false;
-            stop=!report ? "limit" : report->status==d50::Status::unsupported ? "unsupported" :
-                 report->status==d50::Status::unmapped ? "unmapped" : "stack";
-            break;
-        }
-        // Pair only the latest successful indexed load since the last
-        // accepted store. Matching values do not prove data provenance.
-        if (atLoad) {
-            ++indexed;
-            lastLoad=cpu.accumulator();
-        }
-        if (report->transfer==d50::experimental::F8Step::Transfer::ae92 && lastLoad) {
-            ++paired;
-            if (report->forwarded==lastLoad) ++equal;
-            lastLoad.reset();
+    if (compare) {
+        if (auto advanced=compareCheckpoint(budget)) return *advanced ? 0 : 1;
+    } else {
+        Continuation result;
+        if (result.run(std::cin,budget,extra)) {
+            result.print("Checkpoint",extra!=0);
+            return result.stop=="budget" ? 0 : 1;
         }
     }
-    std::cout << "Checkpoint boot=" << boot << " resumed=" << execution.steps()-boot
-              << " PC=" << std::hex << std::setfill('0') << std::setw(4)
-              << (complete ? cpu.pc : pc) << " stop=" << stop;
-    if (cpu.unmappedData)
-        std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
-    if (extra)
-        std::cout << std::dec << " extra=" << execution.writes()-initialWrites
-                  << " indexed=" << indexed << " paired=" << paired << " equal=" << equal;
-    std::cout << '\n';
-    return complete ? 0 : 1;
+    std::cout << "Checkpoint load failed\n";
+    return 1;
 }
 
 struct IoTimeline final : d50::Cpu::IoObserver {
@@ -118,7 +189,8 @@ struct IoTimeline final : d50::Cpu::IoObserver {
 }
 
 int main(int argc, char** argv) {
-    if (argc>1 && std::string_view(argv[1])=="--resume-checkpoint")
+    if (argc>1 && (std::string_view(argv[1])=="--resume-checkpoint" ||
+                   std::string_view(argv[1])=="--compare-checkpoint"))
         return resumeCheckpoint(argc,argv);
     if (argc>1 && std::string_view(argv[1])=="--check-audition")
         return argc==2 ? checkAudition() : 2;
