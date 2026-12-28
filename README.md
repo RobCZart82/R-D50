@@ -1,12 +1,13 @@
 # R-D50
 
-An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312G-022. The CPU diagnostic has no playable plug-in, LCD or firmware-controlled audio yet.
+An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312G-022. The emulator has no firmware-controlled audio or LCD yet. A separate [diagnostic VST3](#optional-diagnostic-vst3) plays a generated test tone through a synthetic CPU program.
 
 ## Repository map
 
 | Path | Contents |
 | --- | --- |
 | [source/core](source/core) | CPU, arithmetic and memory bus |
+| [source/plugin](source/plugin) | Optional ROM-free test instrument and VST3 entry points |
 | [source/cli](source/cli) | Bounded reset trace executable |
 | [tools](tools) | Local ROM and SVG input checks |
 | [tests](tests) | C++ and Python tests with synthetic data |
@@ -39,6 +40,22 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 python3 -m unittest -v
 ```
+
+## Optional diagnostic VST3
+
+**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use at most 256 note events per block and an integer sample rate from 32 to 384 kHz.
+
+From the repository root, with Python 3.9+, Git and Xcode Command Line Tools on Apple Silicon or g++ on x86-64 Linux, run these commands once to obtain the [external interfaces](docs/sources.md#vst3-diagnostic-dependency) and build the module.
+
+```sh
+git clone https://github.com/steinbergmedia/vst3_pluginterfaces.git build/sdk/pluginterfaces
+git -C build/sdk/pluginterfaces checkout --detach 4f547e8e102b47de4a8b8aaf343c73b700786372
+python3 tools/build_diagnostic.py build/sdk
+```
+
+For later builds run just the Python command. Each build uses a fresh directory, copies the dependency license into the bundle, then runs the [local test host](tests/vst3/host.cpp). On macOS the script targets arm64 and signs the bundle ad hoc for local testing. It does not install anything. The ordinary core build remains SDK-free. Set `-DRD50_VST3_SDK_ROOT="$PWD/build/sdk"` when configuring CMake to include this build and smoke test in CTest.
+
+For a manual REAPER check on Apple Silicon, close REAPER and copy only the printed `R-D50 Diagnostic.vst3` bundle to `~/Library/Audio/Plug-Ins/VST3/`. Open native REAPER, rescan VST3 plug-ins if needed and insert **R-D50 Diagnostic** on an instrument track. Start at low monitor volume. MIDI note 69 should produce a centered 440 Hz tone that ends at note-off. Check playback stop and a second independent track. Record the OS, REAPER version, sample rate and block size when reporting results. A successful test confirms the diagnostic path only.
 
 ## Local reset trace
 

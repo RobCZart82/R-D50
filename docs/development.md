@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Build and dynamically load R-D50 Diagnostic as a VST3
+
+Added an optional single-component VST3 with a note input, stereo output and no editor. The Python builder targets arm64 macOS and x86-64 Linux, uses external Steinberg 3.8.1 interfaces and stages a fresh bundle without installing it. A separate host opens the binary and tests the factory, controller, audio processor, bus negotiation, note timing, silence, invalid inputs and processing restart. CTest registration requires an explicit SDK root. The standard Core job does not validate the module.
+
+On Linux the module built and loaded at 44.1, 48 and 96 kHz in both sample formats, also under ASan and UBSan with leak checks off. Fifteen C++ suites, nineteen Python tests and thirty-five probe cases passed. CMake was unavailable locally, so the build script ran directly. Next verify bundle loading in native Apple Silicon REAPER. The generated signal does not establish 2.22 boot or sound.
+
 ## 2026-12-28 — Drive a diagnostic stereo instrument from timed notes
 
 Added a monophonic signal-path fixture isolated from firmware execution. Seven original test instructions route velocity through F9BF and pitch through a block transfer. The resulting ordered writes control the clocked mixer through a synthetic decoder. An internally generated sine cycle, bounded gain and explicit note IDs make the output measurable. The fixture never opens a ROM and assigns no physical meaning to the protocol.
