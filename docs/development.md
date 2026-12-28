@@ -27,6 +27,18 @@ The optional --extra-ae92 allowance shares the limit of 127 accepted stores with
 
 Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a different store site and the combined ceiling. Sixteen C++ suites, twenty-seven Python tests, forty-one probe cases and both Linux VST3s passed. The CLI and Checkpoint module also passed ASan and UBSan with leak checks off. No local 2.22 archive or REAPER was available. Equality cannot identify the device or prove data flow.
 
+### 2026-12-28 — Trace individual AE9C to AE92 intervals
+
+The optional `--trace-pairs` suffix on `--resume-checkpoint` with extra stores reports one-based continuation steps, intervening instruction count and accumulator observations per accepted pair. The limit remains 126 additional stores. Default output and bus permissions are unchanged.
+
+The old CLI rejected the new test invocation. All 43 synthetic probe cases passed on Linux both normally and with ASan and UBSan (leak detection disabled). Coverage includes a restored accumulator, incomplete pairs, invalid flags and 126 accepted pairs followed by rejection. Next compare intervals on a private 2.22 snapshot and inspect outliers for control-flow changes. No real ROM run was performed. An instruction count is neither a cycle count nor evidence of a particular device.
+
+### 2026-12-28 — Align pair output with the shared load tracker
+
+Reconciled the per-pair continuation trace with the shared tracker and selected-route probe. Each accepted store now uses the same latest load and gap. Step numbers remain relative to boot in continuation mode. The regression checks that two loads before a single store select the second one in both reports and that tracing leaves the summary unchanged.
+
+All 16 C++ suites, 27 Python unit tests, 49 probe cases and 12 Linux host combinations passed. The probe cases also passed ASan and UBSan with leak checks off. No private input or REAPER run was available.
+
 ## 2026-12-28 — Resume the packed checkpoint with a bounded probe
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.

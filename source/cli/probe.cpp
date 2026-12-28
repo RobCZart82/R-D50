@@ -56,7 +56,7 @@ struct Continuation {
     d50::Word pc=0, sp=0;
     std::string_view stop="budget";
 
-    bool run(std::istream& input, unsigned budget, unsigned extra) {
+    bool run(std::istream& input, unsigned budget, unsigned extra, bool trace=false) {
         if (!execution.load(input,extra)) return false;
         boot=execution.steps();
         initialWrites=execution.writes();
@@ -74,6 +74,15 @@ struct Continuation {
             if (report->transfer==d50::experimental::F8Step::Transfer::ae92 && !firstStore)
                 firstStore=StoreSite{execution.steps()-1,sp};
             if (extra) pairs.observe(cpu,source,*report);
+            if (trace && report->transfer==d50::experimental::F8Step::Transfer::ae92 &&
+                pairs.lastStoreLoad) {
+                const auto& load=*pairs.lastStoreLoad;
+                const auto store=execution.steps()-boot;
+                std::cout << "Pair load=" << std::dec << store-load.intervening-1
+                          << " store=" << store << " gap=" << load.intervening
+                          << " equal=" << (report->forwarded==load.value)
+                          << " changed=" << load.changed << " switched=" << load.switched << '\n';
+            }
         }
         pc=cpu.pc;
         sp=cpu.sp;
@@ -124,7 +133,8 @@ std::optional<bool> compareCheckpoint(unsigned budget) {
 int resumeCheckpoint(int argc, char** argv) {
     const bool compare=std::string_view(argv[1])=="--compare-checkpoint";
     unsigned budget=0, extra=0;
-    if (argc!=3 && (compare || argc!=5 || std::string_view(argv[3])!="--extra-ae92" ||
+    const bool trace=argc==6 && std::string_view(argv[5])=="--trace-pairs";
+    if (argc!=3 && (compare || (argc!=5 && !trace) || std::string_view(argv[3])!="--extra-ae92" ||
                    !d50::experimental::decimal(argv[4],extra) || !extra || extra>126)) return 2;
     if (!d50::experimental::decimal(argv[2],budget) || !budget || budget>65536)
         return 2;
@@ -132,7 +142,7 @@ int resumeCheckpoint(int argc, char** argv) {
         if (auto advanced=compareCheckpoint(budget)) return *advanced ? 0 : 1;
     } else {
         Continuation result;
-        if (result.run(std::cin,budget,extra)) {
+        if (result.run(std::cin,budget,extra,trace)) {
             result.print("Checkpoint",extra!=0);
             return result.stop=="budget" ? 0 : 1;
         }
