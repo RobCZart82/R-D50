@@ -2,6 +2,25 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Audit of firmware control and VST3 project recall
+
+Static review of [ba877e5](https://github.com/RobCZart82/R-D50/commit/ba877e537cc89ef65e12bfdf302d53f56a5567e2). [Core run 211](https://github.com/RobCZart82/R-D50/actions/runs/52297978477) passed 17 CTest cases and 27 Python tests on Linux. The Apple Silicon job was cancelled. Its cause is unknown. Obtain a completed arm64 bundle test before claiming macOS validation. This review included no private 2.22 run, hardware comparison or REAPER session.
+
+### First firmware-controlled sound
+
+[CheckpointExecution](../source/core/experimental_execution.hpp) pauses at the requested store. [CheckpointInstrument](../source/plugin/checkpoint.hpp) then starts a voice directly from the packed selection on Note On. The audio callback never advances the CPU. The first firmware-controlled sound requires a reproducible trace from a note through firmware execution to a device command that selects and starts a PCM region without a manually supplied range. Repeat with a changed note or patch and a no-note control. Compare the command and rendered onset, accounting for any boot activity.
+
+Next, run the existing bounded continuation probe locally with identical 2.22 input and zero versus one additional AE92 store. Record mapping, steps, PC, SP, pair counts and first blocked access. Check intervening accumulator changes and board decoding before assigning F800 or F9BF a device function. Keep the current instruction and store limits while testing. Establish timing and interrupt behavior before advancing the CPU continuously.
+
+### Host risks and proposed regression tests
+
+These are follow-up tests for the [VST3 wrapper](../source/plugin/vst3.cpp), with no runtime changes in this audit.
+
+- **Project recall.** State methods return success without transferring data. Replacing the shared checkpoint can change a reopened project's sound. Test two instances with different selections across save and reload. Persist a versioned selection, store target and ROM identity. Keep ROM bytes private and report mismatches instead of silently substituting another selection.
+- **Discovery.** The current host test expects initialization to fail on bad input. For a scan-safe mode, test absent and truncated files, silent output with a visible status, and recovery after valid input is supplied outside audio processing. Isolate the macOS path before adding Windows support.
+- **Dense MIDI.** A 257th accepted note event or more than 4096 total events resets the synth and silences the entire block. Test 256/257 notes and 4096/4097 mixed events, including same-frame retriggers and a final Note Off. Compare with split blocks. Preserve ordering and avoid audio-thread allocation when batching.
+- **Playback fidelity.** The single voice replaces the previous note and sends identical samples to both outputs. Measure discontinuities at abrupt stops and retriggers, and check high-note aliasing at 44.1, 48 and 96 kHz. These are potential artifacts. Verify the A4 rate reference against hardware before treating it as a pitch model. Test overlapping note IDs and voice allocation separately from hardware fidelity.
+
 ## 2026-12-28 — Compare indexed loads with guarded AE92 stores after boot
 
 The optional --extra-ae92 allowance shares the limit of 127 accepted stores with the packed checkpoint. During continuation count successful bank 4 AE9C indexed loads, pairs with the next accepted AE92 store and matching values. Only the most recent load can contribute to one pair. No payloads are printed. The VST3 and default bus acquire no additional permissions.
