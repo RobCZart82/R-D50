@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Check a local IC30 window after a bounded AE92 checkpoint
+
+Added a dedicated offline probe mode for the flat zero-poll reset. The selected AE92 store gates a caller-selected region through the clocked mixer. Both channels must reproduce 256 decoded words at test gain and fall silent on the next frame. The probe reports varying, constant or unreached without exporting audio or bytes. The trigger ignores the payload. This is a wiring experiment with no inferred voice map or hardware timing.
+
+The new positive test failed with the old probe. Synthetic inputs now cover counts 1, 2 and 127, the last legal window, a constant region, early stop and invalid options. Fifteen C++ suites, twenty-three Python tests, thirty-seven CLI cases and six Linux module checks passed. The CLI and bridge passed ASan and UBSan with leak checks off. No local 2.22 archive or REAPER was available. Next compare the payloads across the two reset modes and poll counts in memory.
+
 ## 2026-12-28 — Deliver standalone F800 stores to an opt-in decoder
 
 Preserved the accumulator byte for a successful AE92 transfer in the session report. F8Bridge.stepWrites now presents initial and follow-up stores, complete blocks and AE92 writes to a caller-supplied decoder in execution order. The sequence-only API and default bus permissions remain unchanged. The probe still omits accepted AE92 values.

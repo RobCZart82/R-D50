@@ -28,7 +28,7 @@ An independent experimental D-50 2.22 firmware emulator targeting the NEC D78312
 
 The [integration test](tests/event_tests.cpp) connects synthetic CPU writes to these events using a test-only mapping and compares mono output with a timestamped stereo replay. It checks the data path without assigning real sound functions to F800 or F801. The regular CPU probe never starts a voice.
 
-[The optional F8 bridge](source/core/experimental_bridge.hpp) connects a reset session to a prepared clocked mixer. Enable `captureF8` on a fresh bus and configure the initial sample and forwarding explicitly. Keep the CPU, bus and mixer alive for the lifetime of the bridge. Each step takes a nondecreasing tick and a decoder that returns at most one optional `TimedEvent` for a complete five-byte sequence. The bridge timestamps the event at the final store. A rejected event pauses stepping until the caller retries or discards it. Use `stepWrites` instead of `step` to also receive successful initial, follow-up and AE92 stores as `F8Step` reports. Inspect `transfer` and `forwarded` for single stores, or `sequence` for a complete block. Reads, initialization, incomplete blocks and faulting instructions do not trigger decoding. No decoder or timing model is enabled in the probe. The [synthetic test](tests/bridge_tests.cpp) defines its own byte layout solely to exercise stereo output.
+[The optional F8 bridge](source/core/experimental_bridge.hpp) connects a reset session to a prepared clocked mixer. Enable `captureF8` on a fresh bus and configure the initial sample and forwarding explicitly. Keep the CPU, bus and mixer alive for the lifetime of the bridge. Each step takes a nondecreasing tick and a decoder that returns at most one optional `TimedEvent` for a complete five-byte sequence. The bridge timestamps the event at the final store. A rejected event pauses stepping until the caller retries or discards it. Use `stepWrites` instead of `step` to also receive successful initial, follow-up and AE92 stores as `F8Step` reports. Inspect `transfer` and `forwarded` for single stores, or `sequence` for a complete block. Reads, initialization, incomplete blocks and faulting instructions do not trigger decoding. The ordinary probe has no decoder or timing model. The [synthetic test](tests/bridge_tests.cpp) defines its own byte layout solely to exercise stereo output.
 
 ## Build and test
 
@@ -143,6 +143,18 @@ python3 tools/compare_polls.py /path/to/d50.zip --ae92-writes 127
 With bank 4 and `--forward-after-f9bf`, the probe can discard up to N absolute stores from A to F800 at AE92 after the AE38 read and successful AE3F transfer. N ranges from 1 to 127. Reads and other store sites remain unmapped. No readback or peripheral timing is simulated.
 
 The comparison requires exactly N events per run and checks each instruction count after adjusting for extra polls. The first I/O can now be an ignored AE92 write. These events contain only step numbers, so the comparison cannot detect changes in their payloads. Omitting the option preserves the original stop.
+
+### Offline AE92 to PCM signal check
+
+After confirming the AE92 site with the comparison above, rebuild the probe and run
+
+```sh
+python3 tools/check.py /path/to/d50.zip --ae92-pcm-check 1 0
+```
+
+The two decimal arguments select the number of accepted AE92 stores (1–127) and the first IC30 word (0–261888). Use this mode alone. It uses the flat internal reset, bank 4, initial 5A, zero retries, zero extra polls and final 00 from the comparison. The Nth store starts a one-shot at the chosen offset. The experiment ignores the payload and starts the audio clock at that store. The fixed 48 kHz rate and 1/16 gain are test settings. This does not establish a hardware mapping, boot success or a playable patch.
+
+The probe checks both channels against 256 decoded words and verifies silence on the next frame. It emits no audio or ROM bytes. Exit 0 means the region varied. Exit 1 distinguishes a constant region from an unreached checkpoint (including the 65536-step limit). Exit 2 indicates invalid arguments, input or a signal-path error.
 
 See [development log](docs/development.md) for limitations and milestones.
 
