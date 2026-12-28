@@ -688,6 +688,42 @@ class SequenceTests(unittest.TestCase):
         self.assertNotIn(b'7d', result.stdout)
         return result.stdout
 
+    def impact(self, image, status, *args):
+        p = subprocess.run([PROBE, '--f9bf-impact', *args], input=image,
+                           capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, status, p.stdout)
+        self.assertEqual(p.stderr, b'')
+        self.assertNotIn(b'value=', p.stdout)
+        return p.stdout
+
+    def test_f9bf_impact(self):
+        image = self.route_image()
+        # The poll sample is echoed only at store 1. Later indexed loads
+        # replace A with a constant from the synthetic image.
+        self.assertEqual(self.impact(image, 0, '127'),
+                         b'F9BF stores=127 trials=7 first=7 later=0 earliest=0 diverged=0\n')
+        for args in ([], ['1'], ['128'], ['2x'], ['-2'], ['2', '--mirror']):
+            self.assertEqual(self.impact(image, 2, *args), b'')
+        # A loop without the indexed load continues to echo the sample.
+        pos = 8192 + 0xae92 + 4
+        image[pos:pos+3] = bytes([0x2c, 0x92, 0xae])
+        self.assertIn(b'first=7 later=7 earliest=2 diverged=0', self.impact(image, 0, '3'))
+        # Mask away all but bit zero after the first store.
+        image[pos:pos+5] = bytes([0xac, 1, 0x2c, 0x92, 0xae])
+        self.assertIn(b'first=7 later=1 earliest=2 diverged=0', self.impact(image, 0, '3'))
+
+    def test_f9bf_impact_requires_aligned_complete_runs(self):
+        image = self.route_image()
+        pos = 8192 + 0xae92 + 4
+        # One bit changes the branch, then the path reconverges.
+        image[pos:pos+8] = bytes([3, 0xb8, 2, 0x14, 0, 0x2c, 0x92, 0xae])
+        self.assertIn(b'first=6 later=6 earliest=2 diverged=1', self.impact(image, 1, '2'))
+        image[pos:pos+4] = bytes([9, 0xf0, 0xbf, 0xf9])
+        self.assertIn(b'control incomplete=1', self.impact(image, 1, '2'))
+        image[pos:pos+2] = bytes([0x14, 0xfe])
+        self.assertIn(b'control incomplete=1', self.impact(image, 1, '2'))
+        self.assertIn(b'control incomplete=0', self.impact(self.poll_image([9, 0xf1, 0, 0xf8]), 1, '2'))
+
     def test_selected_ae92_route(self):
         image = self.route_image()
         self.assertEqual(self.route(image, 0, '2'),
