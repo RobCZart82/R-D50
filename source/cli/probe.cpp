@@ -39,6 +39,61 @@ int checkAudition() {
     return varying ? 0 : 1;
 }
 
+// Continue only the packed experimental reset. Never print data bytes.
+int resumeCheckpoint(int argc, char** argv) {
+    unsigned budget=0, extra=0;
+    if (argc!=3 && (argc!=5 || std::string_view(argv[3])!="--extra-ae92" ||
+                   !d50::experimental::decimal(argv[4],extra) || !extra || extra>126)) return 2;
+    if (!d50::experimental::decimal(argv[2],budget) || !budget || budget>65536)
+        return 2;
+    d50::experimental::CheckpointExecution execution;
+    if (!execution.load(std::cin,extra)) {
+        std::cout << "Checkpoint load failed\n";
+        return 1;
+    }
+    const auto boot=execution.steps();
+    const auto& cpu=*execution.cpu();
+    const char* stop="budget";
+    bool complete=true;
+    const auto initialWrites=execution.writes();
+    unsigned indexed=0, paired=0, equal=0;
+    std::optional<d50::Byte> lastLoad;
+    auto pc=cpu.pc;
+    while (execution.steps()-boot<budget) {
+        pc=cpu.pc;
+        const bool atLoad=extra && pc==0xae9c && execution.bus()->bank==4 &&
+                          execution.bus()->read(pc)==0x0a && execution.bus()->read(pc+1)==0x30;
+        const auto report=execution.step();
+        if (!report || report->status!=d50::Status::ran) {
+            complete=false;
+            stop=!report ? "limit" : report->status==d50::Status::unsupported ? "unsupported" :
+                 report->status==d50::Status::unmapped ? "unmapped" : "stack";
+            break;
+        }
+        // Pair only the latest successful indexed load since the last
+        // accepted store. Matching values do not prove data provenance.
+        if (atLoad) {
+            ++indexed;
+            lastLoad=cpu.accumulator();
+        }
+        if (report->transfer==d50::experimental::F8Step::Transfer::ae92 && lastLoad) {
+            ++paired;
+            if (report->forwarded==lastLoad) ++equal;
+            lastLoad.reset();
+        }
+    }
+    std::cout << "Checkpoint boot=" << boot << " resumed=" << execution.steps()-boot
+              << " PC=" << std::hex << std::setfill('0') << std::setw(4)
+              << (complete ? cpu.pc : pc) << " stop=" << stop;
+    if (cpu.unmappedData)
+        std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
+    if (extra)
+        std::cout << std::dec << " extra=" << execution.writes()-initialWrites
+                  << " indexed=" << indexed << " paired=" << paired << " equal=" << equal;
+    std::cout << '\n';
+    return complete ? 0 : 1;
+}
+
 struct IoTimeline final : d50::Cpu::IoObserver {
     unsigned step=0, count=0;
     d50::Word pc=0;
@@ -63,6 +118,8 @@ struct IoTimeline final : d50::Cpu::IoObserver {
 }
 
 int main(int argc, char** argv) {
+    if (argc>1 && std::string_view(argv[1])=="--resume-checkpoint")
+        return resumeCheckpoint(argc,argv);
     if (argc>1 && std::string_view(argv[1])=="--check-audition")
         return argc==2 ? checkAudition() : 2;
     d50::Bus b;

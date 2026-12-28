@@ -412,6 +412,68 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(summary.count('data=f801 read stop=unmapped'), 4)
         self.assertNotIn('value=', summary)
 
+    def test_resume_checkpoint(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0xb9, 0x79, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+        def run(*args):
+            return subprocess.run([PROBE, '--resume-checkpoint', *args],
+                                  input=header(1, 0, 2)+image, capture_output=True, timeout=10)
+        result = run('2')
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(b'boot=14 resumed=2 PC=ae92 stop=budget', result.stdout)
+        result = run('3')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b'boot=14 resumed=2 PC=ae92 stop=unmapped write=f800', result.stdout)
+        self.assertNotIn(b'79', result.stdout)
+        self.assertEqual(result.stderr, b'')
+        for args in ([], ['0'], ['65537'], ['-1'], ['2x'], ['1', '--mirror']):
+            self.assertEqual(run(*args).returncode, 2)
+        image[pos+4:pos+7] = bytes([0x2c, 0x96, 0xae])
+        result = run('65536')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b'boot=14 resumed=65522 PC=ae96 stop=limit', result.stdout)
+        image[pos+4:pos+6] = bytes(UNSUPPORTED)
+        self.assertIn(b'PC=ae96 stop=unsupported', run('3').stdout)
+        image[pos+4:pos+8] = bytes([9, 0xf0, 0xbf, 0xf9])
+        self.assertIn(b'stop=unmapped read=f9bf', run('3').stdout)
+
+    def test_resume_extra_ae92(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0x2c, 0x9c, 0xae, 0, 0, 0,
+                0x0a, 0x30, 0x60, 0x01, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+        image[0x160] = 0x7d
+        def run(extra, steps='1000', initial=1):
+            return subprocess.run([PROBE, '--resume-checkpoint', steps, '--extra-ae92', extra],
+                                  input=header(initial, 0, 2)+image, capture_output=True, timeout=10)
+        result = run('126')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b'stop=unmapped write=f800', result.stdout)
+        self.assertIn(b'extra=126 indexed=127 paired=126 equal=126', result.stdout)
+        self.assertNotIn(b'7d', result.stdout)
+        self.assertEqual(result.stderr, b'')
+        self.assertEqual(run('1', '4').returncode, 0)
+        for extra in ('0', '127', '128', '-1', '1x'):
+            self.assertEqual(run(extra).returncode, 2)
+        self.assertIn(b'Checkpoint load failed', run('126', initial=2).stdout)
+        self.assertIn(b'extra=125 indexed=126 paired=125 equal=125', run('125', initial=2).stdout)
+        image[0x160] = 0
+        self.assertIn(b'extra=1 indexed=1 paired=1 equal=1', run('1', '4').stdout)
+        # A failed load never contributes a pair.
+        image[pos+12:pos+14] = bytes([0, 0xf8])
+        self.assertIn(b'read=f800 extra=0 indexed=0 paired=0 equal=0', run('1').stdout)
+        image[pos+12:pos+14] = bytes([0x60, 1])
+        # Change A after the indexed load, then omit the load altogether.
+        image[pos+14:pos+19] = bytes([0xb9, 0x3e, 0x2c, 0x92, 0xae])
+        self.assertIn(b'extra=1 indexed=1 paired=1 equal=0', run('1', '5').stdout)
+        image[pos+4:pos+7] = bytes([0x2c, 0x92, 0xae])
+        self.assertIn(b'extra=1 indexed=0 paired=0 equal=0', run('1', '2').stdout)
+        image[pos+4:pos+8] = bytes([9, 0xf1, 0, 0xf8])
+        self.assertIn(b'PC=ae96 stop=unmapped write=f800', run('1').stdout)
+
     def test_checkpoint_preflight(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
         pos = 8192 + 0xae92

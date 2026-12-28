@@ -62,6 +62,7 @@ struct Cpu {
 
     static constexpr unsigned VP = 8, UP = 10, DE = 12, HL = 14;
     unsigned axIndex() const { return alternate ? 4 : 0; }
+    Byte accumulator() const { return registers[axIndex()+1]; }
     Byte& accumulator() { return registers[axIndex()+1]; }
     Byte& counterC() { return registers[axIndex()+2]; }
     Byte& counterB() { return registers[axIndex()+3]; }
