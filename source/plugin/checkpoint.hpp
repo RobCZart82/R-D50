@@ -22,6 +22,10 @@ class CheckpointInstrument {
 public:
     static constexpr unsigned maxNotes=256;
 
+    std::size_t wordCount() const noexcept {
+        return bus ? region.end-region.first : 0;
+    }
+
     void reset() noexcept {
         voice.stop();
         active.reset();

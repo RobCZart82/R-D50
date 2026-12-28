@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.compare_polls import compare
+from tools.prepare_checkpoint import header
 
 PROBE = sys.argv.pop(1)
 FORWARD = ['--f9bf', '00', '--forward-f9bf']
@@ -410,6 +411,24 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(summary.count('ram=difference step=14 '), 2)
         self.assertEqual(summary.count('data=f801 read stop=unmapped'), 4)
         self.assertNotIn('value=', summary)
+
+    def test_checkpoint_preflight(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        image[pos:pos+6] = bytes([9, 0xf1, 0, 0xf8, 5, 255])
+        image[-2:] = bytes([0x7f, 0xff])
+        def check(data, code, message):
+            result = subprocess.run([PROBE, '--check-audition'], input=data,
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, code)
+            self.assertEqual(result.stdout, message + b'\n')
+            self.assertEqual(result.stderr, b'')
+        # Only the very last word varies, after many blocks.
+        for size in (2, 128, 129, 16384, 262144):
+            check(header(1, 262144-size, size)+image, 0, b'Checkpoint stereo=varying')
+        check(header(1, 0, 262143)+image, 1, b'Checkpoint stereo=constant')
+        check(header(2, 0, 256)+image, 1, b'Checkpoint load failed')
+        check(header(1, 0, 256)+image[:-1], 1, b'Checkpoint load failed')
 
     def test_compare_private_ae92_payloads(self):
         image = self.poll_image([0x2c, 0x92, 0xae])

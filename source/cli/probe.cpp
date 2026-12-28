@@ -1,3 +1,4 @@
+#include "../plugin/checkpoint.hpp"
 #include "pcm_check.hpp"
 #include "experimental_f8.hpp"
 #include <algorithm>
@@ -9,6 +10,35 @@
 #include <string_view>
 
 namespace {
+// Use the same input parser and renderer as the optional instrument.
+// At 48 kHz, note 69 consumes exactly one word per frame.
+int checkAudition() {
+    d50::experimental::CheckpointInstrument instrument;
+    if (!instrument.load(std::cin)) {
+        std::cout << "Checkpoint load failed\n";
+        return 1;
+    }
+    if (!instrument.prepare(48000)) return 2;
+    const d50::diagnostic::Note note{0,0,69,1,1};
+    std::array<float,128> left{},right{};
+    std::optional<float> first;
+    bool varying=false;
+    for (auto remaining=instrument.wordCount(); remaining;) {
+        const auto count=std::min(remaining,left.size());
+        if (!instrument.process(left.data(),right.data(),int(count),&note,first ? 0 : 1)) return 2;
+        if (!first) first=left[0];
+        for (std::size_t i=0; i<count; ++i) {
+            if (!std::isfinite(left[i]) || std::abs(left[i])>0.0625f || left[i]!=right[i]) return 2;
+            varying |= left[i]!=*first;
+        }
+        remaining-=count;
+    }
+    if (!instrument.process(left.data(),right.data(),1,nullptr,0) || left[0]!=0 || right[0]!=0)
+        return 2;
+    std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant") << '\n';
+    return varying ? 0 : 1;
+}
+
 struct IoTimeline final : d50::Cpu::IoObserver {
     unsigned step=0, count=0;
     d50::Word pc=0;
@@ -33,6 +63,8 @@ struct IoTimeline final : d50::Cpu::IoObserver {
 }
 
 int main(int argc, char** argv) {
+    if (argc>1 && std::string_view(argv[1])=="--check-audition")
+        return argc==2 ? checkAudition() : 2;
     d50::Bus b;
     bool compareRam=false, traceIo=false;
     auto ram=d50::Cpu::RamLayout::flat;

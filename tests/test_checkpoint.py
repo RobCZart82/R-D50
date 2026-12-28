@@ -40,6 +40,27 @@ class CheckpointTests(unittest.TestCase):
             prep.prepare('fixture', 2, 1, 10, replace=True)
             self.assertEqual(path.read_bytes(), prep.header(2, 1, 10) + b'synthetic')
 
+    def test_preflight_before_replace(self):
+        with patch.object(Path, 'home', return_value=self.root), patch.object(
+                prep, 'load', return_value=b'synthetic'), patch.object(subprocess, 'run') as run:
+            dest = prep.prepare('fixture', 1, 0, 5)
+            old = dest.read_bytes()
+            for code, output in [(1, b'Checkpoint stereo=constant\n'), (1, b'Checkpoint load failed\n'),
+                                 (0, b'unexpected'), (2, b''), (1, b'Checkpoint stereo=varying\n')]:
+                run.return_value = subprocess.CompletedProcess([], code, output)
+                with self.assertRaises(ValueError):
+                    prep.prepare('fixture', 2, 1, 10, replace=True, verify=True)
+                self.assertEqual(dest.read_bytes(), old)
+            run.side_effect = subprocess.TimeoutExpired('probe', 30)
+            with self.assertRaises(ValueError):
+                prep.prepare('fixture', 2, 1, 10, replace=True, verify=True)
+            self.assertEqual(dest.read_bytes(), old)
+            run.side_effect = None
+            run.return_value = subprocess.CompletedProcess([], 0, b'Checkpoint stereo=varying\n')
+            prep.prepare('fixture', 2, 1, 10, replace=True, verify=True)
+            self.assertEqual(run.call_args.kwargs['input'], dest.read_bytes())
+            self.assertNotEqual(dest.read_bytes(), old)
+
     def test_distinct_bundle_and_private_test_home(self):
         interfaces = self.root / 'pluginterfaces'
         (interfaces / 'vst').mkdir(parents=True)
