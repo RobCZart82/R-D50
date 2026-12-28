@@ -1,3 +1,4 @@
+#include "pcm_check.hpp"
 #include "experimental_f8.hpp"
 #include <algorithm>
 #include <charconv>
@@ -41,6 +42,8 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
+    if (argc>1 && std::string_view(argv[1])=="--ae92-pcm-check")
+        return argc==4 ? d50::experimental::pcmCheck(b,argv[2],argv[3]) : 2;
     for (int i=1;i<argc;++i) {
         std::string_view arg(argv[i]);
         if (arg=="--trace-e7" || arg=="--trace-f8-init") {

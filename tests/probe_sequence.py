@@ -411,6 +411,33 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(summary.count('data=f801 read stop=unmapped'), 4)
         self.assertNotIn('value=', summary)
 
+    def test_ae92_pcm_gate(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        image[pos:pos+7] = bytes([9, 0xf1, 0, 0xf8, 0x2c, 0x92, 0xae])
+        image[-2:] = bytes([0x7f, 0xff])
+        for count in (1, 2, 127):
+            result = subprocess.run([PROBE, '--ae92-pcm-check', str(count), '261888'],
+                                    input=image, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, f'AE92 writes={count} stereo=varying frames=256\n'.encode())
+            self.assertEqual(result.stderr, b'')
+        # A constant region and an early stop are different failures.
+        result = subprocess.run([PROBE, '--ae92-pcm-check', '1', '0'], input=image,
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b'stereo=constant', result.stdout)
+        image[pos+4:pos+6] = bytes(UNSUPPORTED)
+        result = subprocess.run([PROBE, '--ae92-pcm-check', '2', '261888'], input=image,
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b'AE92 writes=1 stereo=unreached PC=ae96 steps=14\n')
+
+    def test_ae92_pcm_arguments(self):
+        for args in ([], ['1'], ['0','0'], ['128','0'], ['1','261889'], ['1','-1'],
+                     ['1','1x'], ['1','0','--mirror'], ['1','4294967296']):
+            self.assertEqual(self.timeline([], ['--ae92-pcm-check', *args]).returncode, 2)
+
     def test_ae92_budget_and_indexed_read(self):
         # Branch to the store. Read via B at AE9C and repeat with a new A.
         image = self.poll_image([0x2c, 0x92, 0xae])
