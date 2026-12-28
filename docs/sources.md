@@ -49,6 +49,12 @@ Initially reviewed 2026-12-25. Bit operations revisited 2026-12-27. This is a re
 | [JUCE licensing](https://github.com/juce-framework/JUCE/blob/master/LICENSE.md) | Evaluate AU, standalone and VST3 integration. | Select licensing path and check bundled components before adoption. |
 | [The Usual Suspects – Jade](https://theusualsuspects.io/downloads/jade) | User experience for ROM selection, patch browsing and testing. | JD-990 is a different instrument. Product documentation only. |
 
+## VST3 diagnostic dependency
+
+Reviewed 2026-12-28. The optional module and smoke host compile against [Steinberg pluginterfaces 3.8.1](https://github.com/steinbergmedia/vst3_pluginterfaces/tree/4f547e8e102b47de4a8b8aaf343c73b700786372) ([MIT license](https://github.com/steinbergmedia/vst3_pluginterfaces/blob/4f547e8e102b47de4a8b8aaf343c73b700786372/LICENSE.txt)). Keep this checkout external. The builder copies its license into each local bundle. The core build uses no SDK headers.
+
+The [factory API](https://github.com/steinbergmedia/vst3_pluginterfaces/blob/4f547e8e102b47de4a8b8aaf343c73b700786372/base/ipluginbase.h) and [VST interfaces](https://github.com/steinbergmedia/vst3_pluginterfaces/tree/4f547e8e102b47de4a8b8aaf343c73b700786372/vst) define the factory, processor, controller, audio buffers and timed events. Checked entry point signatures against [macmain.cpp](https://github.com/steinbergmedia/vst3_public_sdk/blob/586dc5e6c8012c3e4b01c79389375cbe96bdb1da/source/main/macmain.cpp) and [linuxmain.cpp](https://github.com/steinbergmedia/vst3_public_sdk/blob/586dc5e6c8012c3e4b01c79389375cbe96bdb1da/source/main/linuxmain.cpp). The project implements its own module and test host. No upstream implementation or branding is vendored.
+
 ## Recording an import
 
 Before copying code, record the upstream commit permalink, files, authors, license text, local destination, modifications and validation tests in the importing PR. Preserve required notices. Check compatibility with the chosen R-D50 distribution terms. Keep ROMs, scans, factory patches, logos and measurement files out of the public tree. Link to original references instead. Add new findings to the [development log](development.md).
