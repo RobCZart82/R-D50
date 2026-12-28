@@ -1,0 +1,67 @@
+#include "../source/plugin/checkpoint.hpp"
+#include <iostream>
+#include <sstream>
+
+#define CHECK(x) do { if (!(x)) { std::cerr << "Failed line " << __LINE__ << '\n'; return 1; } } while(false)
+
+using namespace d50;
+using namespace d50::experimental;
+using diagnostic::Note;
+
+static std::string fixture() {
+    // Use the last two words and require an actual AE92 store.
+    std::string data="RD50PCM1";
+    const Byte config[]={1,254,255,3,2,0,0};
+    data.append(reinterpret_cast<const char*>(config),sizeof config);
+    const auto start=data.size();
+    data.resize(start+8192+65536+524288);
+    data[start+1]=1;
+    const Byte init[]={9,0xf0,0xbf,0xf9,9,0xf1,0,0xf8,
+        9,0xf1,0,0xf8,9,0xf1,1,0xf8,9,0xf1,2,0xf8,9,0xf1,3,0xf8,9,0xf1,4,0xf8,
+        9,0xf0,0xbf,0xf9,0x2c,0x38,0xae};
+    const Byte poll[]={9,0xf0,0xbf,0xf9,3,0xb9,0xf9,9,0xf1,0,0xf8,0x2c,0x92,0xae};
+    const Byte store[]={9,0xf1,0,0xf8};
+    data.replace(start+256,sizeof init,reinterpret_cast<const char*>(init),sizeof init);
+    data.replace(start+8192+0xae38,sizeof poll,reinterpret_cast<const char*>(poll),sizeof poll);
+    data.replace(start+8192+0xae92,sizeof store,reinterpret_cast<const char*>(store),sizeof store);
+    data.replace(data.size()-4,4,"\x7f\xff\xff\xff",4);
+    return data;
+}
+
+int main() {
+    static CheckpointInstrument synth;
+    auto load=[&](const std::string& bytes) {
+        std::istringstream input(bytes);
+        return synth.load(input);
+    };
+    const auto data=fixture();
+    CHECK(!synth.prepare(48000));
+    CHECK(load(data) && synth.prepare(48000));
+    const Note start{1,1,69,4,1};
+    float l[8]{},r[8]{};
+    CHECK(synth.process(l,r,2,&start,1) && l[0]==0 && l[1]==0.0625f);
+    CHECK(synth.process(l,r,2,nullptr,0) && r[0]==-0.0625f && l[1]==0);
+    CHECK(synth.prepare(96000));
+    const Note events[]={start,{2,1,69,3,0},{4,1,69,4,0}};
+    double a[8]{},b[8]{};
+    CHECK(synth.process(a,b,8,events,3));
+    CHECK(a[1]==0.0625 && a[2]==0 && a[3]==-0.0625 && b[4]==0);
+    CHECK(synth.prepare(48000));
+    const Note low{0,1,57,4,0.5f};
+    CHECK(synth.process(l,r,3,&low,1) && l[0]==0.03125f && r[2]==-0.03125f);
+    synth.reset();
+    CHECK(synth.process(l,r,2,nullptr,0) && l[0]==0);
+    CHECK(!synth.process(l,r,1,&start,1));
+    CHECK(!load(data+"x") && !synth.prepare(48000));
+    CHECK(!load(data.substr(0,data.size()-1)));
+    for (auto index : {0,8,12,15+8192+0xae92}) {
+        auto bad=data;
+        bad[index]=index==8 ? 2 : 0;
+        CHECK(!load(bad) && !synth.prepare(48000));
+    }
+    auto bad=data;
+    bad[9]=char(255);
+    CHECK(!load(bad));
+    CHECK(load(data) && synth.prepare(44100));
+    CHECK(synth.process(l,r,8,&start,1) && l[1]==0.0625f && r[2]<0 && l[3]==0);
+}

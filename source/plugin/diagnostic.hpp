@@ -1,15 +1,11 @@
 #pragma once
 #include "experimental_bridge.hpp"
+#include "note.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace d50::diagnostic {
-struct Note {
-    int frame, channel, pitch, id;
-    float velocity; // zero means off
-};
-
 // Standalone signal-path check. This fixture owns no vendor data and never
 // runs against an external ROM. Allocate the instance outside process().
 class Instrument {
@@ -96,14 +92,8 @@ public:
     template<class Sample>
     bool process(Sample* left, Sample* right, int frames, const Note* notes, unsigned count) {
         if (!prepared || frames<0 || (frames && (!left || !right || left==right)) ||
-            count>maxNotes || (count && !notes) || std::uint64_t(frames)>UINT64_MAX-cursor)
+            count>maxNotes || !validNotes(notes,count,frames) || std::uint64_t(frames)>UINT64_MAX-cursor)
             return false;
-        for (unsigned i=0; i<count; ++i) {
-            const auto& n=notes[i];
-            if (n.frame<0 || n.frame>=frames || (i && n.frame<notes[i-1].frame) ||
-                n.channel<0 || n.channel>15 || n.pitch<0 || n.pitch>127 ||
-                !(n.velocity>=0 && n.velocity<=1)) return false;
-        }
         for (unsigned i=0; i<count; ++i) {
             if (!send(notes[i])) { reset(); return false; }
         }

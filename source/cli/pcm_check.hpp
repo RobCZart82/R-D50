@@ -1,5 +1,6 @@
 #pragma once
 #include "experimental_bridge.hpp"
+#include "experimental_checkpoint.hpp"
 #include <algorithm>
 #include <charconv>
 #include <memory>
@@ -11,21 +12,6 @@ inline bool decimal(std::string_view input, unsigned& value) {
     const auto end=input.data()+input.size();
     const auto parsed=std::from_chars(input.data(),end,value);
     return parsed.ec==std::errc{} && parsed.ptr==end;
-}
-
-// Same hypotheses as the four reference paths in compare_polls.py.
-inline F8Options prepareCheckpoint(Bus& bus, unsigned target, unsigned polls) {
-    bus.bank=4;
-    bus.traceE7Write=bus.traceF8Write=[](Word,Byte) {};
-    bus.f9bfSample=0x5a;
-    bus.captureF8=true;
-    F8Options options;
-    options.forward=options.forwardAfter=true;
-    options.retries=0;
-    options.afterSample=0;
-    options.ae92Remaining=target;
-    options.polls=polls;
-    return options;
 }
 
 // Keep accepted bytes private. Never treat equal truncated prefixes as a match.

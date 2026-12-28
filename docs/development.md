@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Gate a local PCM audition instrument on a bounded AE92 reset
+
+Shared the probe checkpoint configuration and note validation. CheckpointInstrument reads an exact-sized private stream and runs up to 65536 instructions during loading. Only the requested AE92 store enables playback. The host chooses note timing and pitch, and the input selects the one-shot IC30 region. Note 69 uses 48000 words per second at up to 1/16 gain. This is a test convention. The firmware does not select a waveform and does not receive notes.
+
+Sixteen C++ suites, twenty-three Python tests, thirty-eight CLI cases and the six existing Linux VST3 checks passed. The new suite also passed ASan and UBSan with leak detection off. Fixtures cover the final two words, invalid input, an unmet checkpoint, stale note releases, block boundaries and sample rate changes. No real ROM or REAPER run was available. Next expose the instrument in a separate opt-in module.
+
 ## 2026-12-28 — Compare AE92 write values across four reset paths in memory
 
 Added --compare-ae92 to complement the address-only timelines. Each path gets a fresh bus and bounded execution. Compare the first N accepted bytes against the internal zero-poll reference. Report only the first differing ordinal or the length of an incomplete run. The ordinary probe and VST3 keep their existing behavior.
