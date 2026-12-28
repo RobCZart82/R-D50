@@ -24,6 +24,8 @@ public:
         return region.end-region.first;
     }
 
+    std::optional<Note> activeNote() const noexcept { return active; }
+
     void reset() noexcept {
         voice.stop();
         active.reset();
@@ -57,8 +59,7 @@ public:
                 if (n.velocity>0) {
                     if (!voice.start(execution.selection(),rates[n.pitch])) return false;
                     active=n;
-                } else if (active && n.pitch==active->pitch && n.channel==active->channel &&
-                           (n.id<0 || active->id<0 || n.id==active->id)) reset();
+                } else if (active && active->matches(n)) reset();
             }
             const int end=next<count ? notes[next].frame : frames;
             const int size=std::min(end-pos,int(mono.size()));

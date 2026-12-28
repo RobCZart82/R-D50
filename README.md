@@ -84,7 +84,9 @@ This offline experiment uses bank 4 and flat RAM. Both runs start from reset wit
 
 ## Optional diagnostic VST3
 
-**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use at most 256 note events per block and an integer sample rate from 32 to 384 kHz.
+**R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use an integer sample rate from 32 to 384 kHz.
+
+Both VST3 modules accept up to 16384 total host events per audio block. Supply note events in nondecreasing sample order. At a shared sample position the final monophonic state determines the sound, including retriggers. An invalid note, out-of-order note or oversized event list silences the entire block and stops playback.
 
 For Apple Silicon, open the latest successful [Core run on main](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush) with an **R-D50-Diagnostic-arm64.zip** artifact. Extract it and follow the REAPER check below. The macOS job verifies the signature and repeats the six host tests on the extracted copy before upload. This is a temporary development artifact with an ad hoc signature and no notarization. If macOS blocks it, use a local build.
 
