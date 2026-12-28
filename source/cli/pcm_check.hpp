@@ -1,9 +1,11 @@
 #pragma once
+#include "ae92_trace.hpp"
 #include "experimental_bridge.hpp"
 #include "experimental_checkpoint.hpp"
 #include <algorithm>
 #include <charconv>
 #include <memory>
+#include <iomanip>
 #include <iostream>
 #include <string_view>
 
@@ -15,10 +17,16 @@ inline bool decimal(std::string_view input, unsigned& value) {
 }
 
 // Keep accepted bytes private. Never treat equal truncated prefixes as a match.
-inline int compareAE92(const Bus& initial, std::string_view count) {
+inline int compareAE92(const Bus& initial, std::string_view count, bool sources=false) {
     unsigned target=0;
-    if (!decimal(count,target) || target<1 || target>127) return 2;
-    Memory<127> reference{};
+    if (!decimal(count,target) || target<(sources ? 2u : 1u) || target>127) return 2;
+    struct Store {
+        Byte payload;
+        std::optional<LoadPairs::Load> load;
+        unsigned indexed;
+    };
+    std::array<Store,127> reference{};
+    LoadPairs baseline;
     for (unsigned mirror : {0u,1u}) {
         for (unsigned polls : {0u,1u}) {
             auto bus=std::make_unique<Bus>(initial);
@@ -28,20 +36,32 @@ inline int compareAE92(const Bus& initial, std::string_view count) {
             Cpu cpu(*bus);
             auto session=F8Session::create(*bus,options);
             if (!session) return 2;
+            LoadPairs pairs;
             unsigned writes=0;
             for (unsigned i=0; i<65536 && writes<target; ++i) {
+                const auto address=sources ? ae9cAddress(cpu,*bus) : std::nullopt;
                 const auto report=session->step(cpu,*bus);
+                if (sources) pairs.observe(cpu,address,report);
                 if (report.status!=Status::ran) break;
                 if (report.transfer!=F8Step::Transfer::ae92) continue;
                 if (!report.forwarded) return 2;
-                if (!mirror && !polls) reference[writes]=*report.forwarded;
-                else if (reference[writes]!=*report.forwarded) {
+                // The first store can prime the loop before AE9C has run.
+                if (sources && writes && !pairs.lastStoreLoad) {
+                    std::cout << "AE92 mirror=" << mirror << " polls=" << polls
+                              << " unpaired=" << writes+1 << '\n';
+                    return 1;
+                }
+                auto& ref=reference[writes];
+                if (!mirror && !polls) ref={*report.forwarded,pairs.lastStoreLoad,pairs.indexed};
+                else if (ref.payload!=*report.forwarded || ref.indexed!=pairs.indexed ||
+                         !(ref.load==pairs.lastStoreLoad)) {
                     std::cout << "AE92 mirror=" << mirror << " polls=" << polls
                               << " first_difference=" << writes+1 << '\n';
                     return 1;
                 }
                 ++writes;
             }
+            if (!mirror && !polls) baseline=pairs;
             if (writes!=target) {
                 std::cout << "AE92 mirror=" << mirror << " polls=" << polls
                           << " incomplete=" << writes << '\n';
@@ -49,7 +69,16 @@ inline int compareAE92(const Bus& initial, std::string_view count) {
             }
         }
     }
-    std::cout << "AE92 paths=4 writes=" << target << " payloads=matched\n";
+    std::cout << "AE92 paths=4 writes=" << target;
+    if (sources) {
+        const auto& first=reference[0].load ? reference[0].load : reference[1].load;
+        std::cout << " paired=" << baseline.paired << " equal=" << baseline.equal
+                  << " changed=" << baseline.changed << " switched=" << baseline.switched
+                  << " first=" << std::hex << std::setfill('0') << std::setw(4) << first->address
+                  << " last=" << std::setw(4) << reference[target-1].load->address
+                  << " sources=matched";
+    }
+    std::cout << " payloads=matched\n";
     return 0;
 }
 
