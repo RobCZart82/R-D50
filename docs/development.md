@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Distinguish changed AE9C addresses and data from changed output
+
+The poll experiment now compares the last paired AE9C load for each accepted AE92 store. Count a trial once per category even if several writes differ. Reject a missing pair relative to the control. Two new synthetic tests detected identical data at different addresses, an overwrite that hides a data change and a single trial crossing into unmapped memory. Both tests failed before this change.
+
+All 17 C++ suites, 27 Python unit tests, 53 probe cases and 12 Linux host combinations passed. The probe cases also passed ASan and UBSan with leak detection off. Next check a private 2.22 image for an effect beyond the first write. No local ROM or native REAPER session was available.
+
 ## 2026-12-29 — Measure the effect of the final F9BF poll on later F800 writes
 
 Added the offline `--f9bf-impact N` probe. A zero control and seven fresh single-bit trials use the existing AE38 read and AE3F forwarding gate. Bit 1 stays clear. Compare the first guarded AE92 store separately from later ones. Discard all trial counts on a fault or a change in PC, SP, register bank, RSS or transfer sequence.

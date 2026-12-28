@@ -242,6 +242,20 @@ The optional experiment repeats the control run and then flips one bit of the em
 
 With `--test-flow`, exit 0 also requires a reproducible control, equal original load and store bytes and eight preserved changes. This tests one value and its eight immediate variants. It cannot identify the device or prove a MIDI-to-voice mapping. The experiment is confined to the CLI.
 
+### Test whether the final F9BF poll affects later writes
+
+```sh
+python3 tools/check.py /path/to/d50.zip --f9bf-impact 16
+```
+
+Choose 2–127 guarded AE92 writes. The offline probe uses flat RAM, internal reset, bank 4, zero retries and zero extra polls. It varies only the simulated final AE38 read. Compare a zero control with seven separate one-bit inputs. Bit 1 stays clear so the existing BT A.1 gate can reach AE3F. Each run starts from a fresh image and stops within 65536 instructions.
+
+- `first` and `later` count trials changing the first AE92 payload and any subsequent payload respectively. `earliest` gives the first affected later store (one-based), or zero if none.
+- `paired` counts control stores paired with an AE9C load. `address` and `data` count trials with any difference in a paired address or loaded byte. Each category counts a trial at most once.
+- `diverged` counts excluded trials. The comparison requires matching PC, SP, register bank, RSS, transfer sequence and pair availability. A fault or a path change invalidates the whole trial, including earlier changes.
+
+Exit 0 means all seven comparisons completed, even if no later write changed. Exit 1 indicates an incomplete control or divergent trial. Invalid arguments return 2. Only counts and indices are printed by this probe. A response to an injected bit cannot establish that the device accepts MIDI or controls a voice.
+
 ### Offline AE92 to PCM signal check
 
 After confirming the AE92 site with the comparison above, rebuild the probe and run
