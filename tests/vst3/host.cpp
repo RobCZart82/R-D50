@@ -88,18 +88,32 @@ int play(IComponent& c, IAudioProcessor& p, int rate) {
 
 int main(int argc,char** argv) {
     CHECK(argc==2);
+#ifdef __APPLE__
+    // Load through the bundle metadata, just as a macOS host would.
+    auto url=CFURLCreateFromFileSystemRepresentation(nullptr,
+        reinterpret_cast<const UInt8*>(argv[1]),std::strlen(argv[1]),true);
+    CHECK(url);
+    auto bundle=CFBundleCreate(nullptr,url);
+    CFRelease(url);
+    CHECK(bundle);
+    auto identifier=CFBundleGetIdentifier(bundle);
+    CHECK(identifier && CFEqual(identifier,CFSTR("org.rd50.diagnostic.vst3")));
+    CHECK(CFBundleLoadExecutable(bundle));
+    auto enter=reinterpret_cast<bool(*)(CFBundleRef)>(
+        CFBundleGetFunctionPointerForName(bundle,CFSTR("bundleEntry")));
+    auto leave=reinterpret_cast<bool(*)()>(
+        CFBundleGetFunctionPointerForName(bundle,CFSTR("bundleExit")));
+    auto get=reinterpret_cast<IPluginFactory*(*)()>(
+        CFBundleGetFunctionPointerForName(bundle,CFSTR("GetPluginFactory")));
+    CHECK(enter && enter(bundle));
+#else
     void* lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if (!lib) { std::cerr << dlerror() << '\n'; return 1; }
-#ifdef __APPLE__
-    auto enter=reinterpret_cast<bool(*)(CFBundleRef)>(dlsym(lib,"bundleEntry"));
-    auto leave=reinterpret_cast<bool(*)()>(dlsym(lib,"bundleExit"));
-    CHECK(enter && enter(CFBundleGetMainBundle()));
-#else
     auto enter=reinterpret_cast<bool(*)(void*)>(dlsym(lib,"ModuleEntry"));
     auto leave=reinterpret_cast<bool(*)()>(dlsym(lib,"ModuleExit"));
+    auto get=reinterpret_cast<IPluginFactory*(*)()>(dlsym(lib,"GetPluginFactory"));
     CHECK(enter && enter(lib));
 #endif
-    auto get=reinterpret_cast<IPluginFactory*(*)()>(dlsym(lib,"GetPluginFactory"));
     CHECK(get && leave);
     auto* f=get();
     CHECK(f && f->countClasses()==1);
@@ -134,5 +148,11 @@ int main(int argc,char** argv) {
     p->release();
     CHECK(c->terminate()==kResultOk && c->release()==0);
     f->release();
-    CHECK(leave() && dlclose(lib)==0);
+    CHECK(leave());
+#ifdef __APPLE__
+    CFBundleUnloadExecutable(bundle);
+    CFRelease(bundle);
+#else
+    CHECK(dlclose(lib)==0);
+#endif
 }

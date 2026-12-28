@@ -52,10 +52,11 @@ def build(sdk, *, sanitize=False):
     subprocess.run(compiler + flags + module + ['-fPIC', '-fvisibility=hidden',
                    ROOT / 'source/plugin/vst3.cpp', '-o', binary], check=True)
     if mac:
-        subprocess.run(['codesign', '--sign', '-', bundle], check=True)
+        subprocess.run(['xcrun', 'lipo', binary, '-verify_arch', 'arm64'], check=True)
+        subprocess.run(['codesign', '--force', '--sign', '-', bundle], check=True)
         subprocess.run(['codesign', '--verify', '--strict', bundle], check=True)
     subprocess.run(compiler + flags + [ROOT / 'tests/vst3/host.cpp', '-o', host] + link, check=True)
-    subprocess.run([host, binary], check=True, timeout=30)
+    subprocess.run([host, bundle if mac else binary], check=True, timeout=30)
     return bundle
 
 

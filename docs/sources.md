@@ -63,3 +63,7 @@ Before copying code, record the upstream commit permalink, files, authors, licen
 
 - [Di-111 PCM loader](https://github.com/luginf/di-111-synth/blob/HEAD/d50/D5RomLoader.cpp) identifies the lower and upper halves by CRC32 1461C0FB and E50599BF. The combined CRC32 is E2AED2D9. R-D50 independently verifies chip SHA-1 values and rechecks the concatenation.
 - [FM1 disassembler](https://github.com/mwedmark/fm1-d50/tree/HEAD/tools/d50_dasm) banks 2 and 3 correspond to R-D50 selectors 4/5 and 6/7 for IC22 file offsets. This does not establish selector wiring. Compare against firmware 2.22 before carrying labels across revisions. The bundled mame/upd78k3d.cpp credits AJR under BSD-3-Clause. Prefer the upstream MAME file with notices preserved if adding disassembly. It does not execute instructions.
+
+## Apple Silicon bundle tests
+
+Reviewed 2026-12-28. Apple's [Bundle Programming Guide](https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFBundles/AccessingaBundlesContents/AccessingaBundlesContents.html) describes resolving a bundle from a filesystem URL. The diagnostic host opens the plug-in bundle, verifies its identifier and resolves its exported functions through Core Foundation. [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) lists the arm64 macOS runners. This test exercises the synthetic instrument only.
