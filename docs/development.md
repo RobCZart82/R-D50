@@ -12,6 +12,12 @@ Synthetic tests cover matching, changed, zero and absent inputs, failed loads, a
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
 
+## 2026-12-28 — Keep dense VST3 note blocks audible
+
+The old wrapper muted the whole block on note 257. Both monophonic instruments now render up to each note timestamp and apply the final same-frame action in host order. Matching uses pitch, channel and note ID. A same-frame start followed by a matching stop also cuts off an older voice. The wrapper uses constant event storage and accepts up to 16384 host events per block. Invalid ordering or a larger list still clears the entire block and resets playback. This reduction relies on immediate stops and must be revisited for polyphony or firmware MIDI delivery.
+
+The new host test failed on the old wrapper. It compares split and contiguous output at 256 and 257 notes and 4096, 4097 and 16384 mixed events. It checks stale IDs, retrigger cancellation, a final release, a late malformed offset and rejection at 16385. All 16 C++ suites, 27 Python unit tests, 43 probe cases and 12 Linux host combinations passed. Both modules also passed the host matrix under ASan and UBSan with leak checks off. No external sources or private data were used. A real REAPER run is still needed.
+
 ## 2026-12-28 — Compare zero and one extra AE92 store on identical input
 
 Added --compare-checkpoint to run two independent, bounded resets from one private snapshot. Require matching boot lengths and an accepted AE92 transfer at the same instruction count and SP as the baseline rejection. Report both stopping points and the experimental mapping. A later fault remains visible. This does not identify a peripheral or establish firmware-controlled sound.
