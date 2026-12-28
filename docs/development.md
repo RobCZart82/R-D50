@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Validate editor sizes before updating the native view
+
+Compute host rectangle dimensions in 64 bits before using the SDK's signed 32-bit accessors. Keep the existing width limits and aspect ratios. Reject an unrepresentable edge without partially modifying a proposed rectangle. Added a macOS host regression to check that an invalid resize leaves the previous size intact.
+
+All 17 C++ suites, 27 Python unit tests, 48 synthetic probe cases and 12 Linux host combinations passed. The panel and probe tests passed ASan and UBSan with leak checks off. All three SVG previews matched byte for byte. Native attachment and interactive resizing still require macOS validation.
+
 ## 2026-12-28 — Audit of firmware control and VST3 project recall
 
 Static review of [ba877e5](https://github.com/RobCZart82/R-D50/commit/ba877e537cc89ef65e12bfdf302d53f56a5567e2). [Core run 211](https://github.com/RobCZart82/R-D50/actions/runs/52297978477) passed 17 CTest cases and 27 Python tests on Linux. The Apple Silicon job was cancelled. Its cause is unknown. Obtain a completed arm64 bundle test before claiming macOS validation. This review included no private 2.22 run, hardware comparison or REAPER session.
@@ -42,6 +48,12 @@ All 16 C++ suites, 27 Python unit tests, 49 probe cases and 12 Linux host combin
 ## 2026-12-28 — Resume the packed checkpoint with a bounded probe
 
 Added --resume-checkpoint for the same private input as the audition module. Count only completed instructions after boot, preserve the original global ceiling and report the next PC or first fault. Only the access direction and address are shown on a data fault. The new synthetic test failed on the old probe and now passes for a branch back to a rejected F800 write, an F9BF read, an unsupported instruction, invalid arguments and exhaustion of the shared limit.
+
+## 2026-12-28 — Add a native vector editor to both macOS instruments
+
+Shared C++ geometry drives AppKit and 3840-wide SVG fixtures. Classic and Editor show MIDI activity. Rack requests a shorter view. A lock-free snapshot separates drawing from audio processing. Output trim is local to the instance. No firmware display, LA editing or MIDI injection is implied.
+
+Local Linux tests covered slider limits, tab selection, a full gain ramp in each direction and three vector renders. Both audio-only modules passed the six host combinations each. The macOS host test checks view creation and sizing. Next check attachment, dragging, display changes and repeated close/reopen in native REAPER on Retina hardware.
 
 ## 2026-12-28 — Check AE9C sources across reset and poll variants
 

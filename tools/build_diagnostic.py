@@ -123,7 +123,7 @@ def build(sdk, *, sanitize=False, package=False, checkpoint=False):
         flags.append('-DRD50_CHECKPOINT')
     flags += (['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
                '-fno-omit-frame-pointer'] if sanitize else ['-O2'])
-    module = ['-bundle'] if mac else ['-shared', '-Wl,-z,defs']
+    module = ['-bundle', '-fobjc-arc', '-framework', 'AppKit', ROOT / 'source/plugin/panel_mac.mm'] if mac else ['-shared', '-Wl,-z,defs']
     host = stage / 'diagnostic-host'
     link = ['-framework', 'CoreFoundation'] if mac else ['-ldl']
     if sanitize:
