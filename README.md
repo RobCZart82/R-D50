@@ -45,6 +45,8 @@ python3 -m unittest -v
 
 **R-D50 Diagnostic** checks the path from host notes through seven original test instructions to stereo audio. It plays a quiet monophonic sine wave. It reads no ROM, includes no presets or editor and does not reproduce D-50 timbres. The most recent note wins. Note-off stops it immediately. Use at most 256 note events per block and an integer sample rate from 32 to 384 kHz.
 
+For Apple Silicon, open the latest successful [Core run on main](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush) with an **R-D50-Diagnostic-arm64.zip** artifact. Extract it and follow the REAPER check below. The macOS job verifies the signature and repeats the six host tests on the extracted copy before upload. This is a temporary development artifact with an ad hoc signature and no notarization. If macOS blocks it, use a local build.
+
 From the repository root, with Python 3.9+, Git and Xcode Command Line Tools on Apple Silicon or g++ on x86-64 Linux, run these commands once to obtain the [external interfaces](docs/sources.md#vst3-diagnostic-dependency) and build the module.
 
 ```sh
@@ -53,9 +55,9 @@ git -C build/sdk/pluginterfaces checkout --detach 4f547e8e102b47de4a8b8aaf343c73
 python3 tools/build_diagnostic.py build/sdk
 ```
 
-For later builds run just the Python command. Each build uses a fresh directory, copies the dependency license into the bundle, then runs the [local test host](tests/vst3/host.cpp). On macOS the script targets arm64 and signs the bundle ad hoc for local testing. It does not install anything. The ordinary core build remains SDK-free. Set `-DRD50_VST3_SDK_ROOT="$PWD/build/sdk"` when configuring CMake to include this build and smoke test in CTest.
+For later builds run just the Python command. On macOS add `--package` to test and print the ZIP path instead of the bundle path. Each build uses a fresh directory, copies the dependency license into the bundle, then runs the [local test host](tests/vst3/host.cpp). On macOS the script targets arm64 and signs the bundle ad hoc for local testing. It does not install anything. The ordinary core build remains SDK-free. Set `-DRD50_VST3_SDK_ROOT="$PWD/build/sdk"` when configuring CMake to include this build and smoke test in CTest.
 
-For a manual REAPER check on Apple Silicon, close REAPER and copy only the printed `R-D50 Diagnostic.vst3` bundle to `~/Library/Audio/Plug-Ins/VST3/`. Open native REAPER, rescan VST3 plug-ins if needed and insert **R-D50 Diagnostic** on an instrument track. Start at low monitor volume. MIDI note 69 should produce a centered 440 Hz tone that ends at note-off. Check playback stop and a second independent track. Record the OS, REAPER version, sample rate and block size when reporting results. A successful test confirms the diagnostic path only.
+For a manual REAPER check on Apple Silicon, close REAPER and copy only the built or extracted `R-D50 Diagnostic.vst3` bundle to `~/Library/Audio/Plug-Ins/VST3/`. Open native REAPER, rescan VST3 plug-ins if needed and insert **R-D50 Diagnostic** on an instrument track. Start at low monitor volume. MIDI note 69 should produce a centered 440 Hz tone that ends at note-off. Check playback stop and a second independent track. Record the OS, REAPER version, sample rate and block size when reporting results. A successful test confirms the diagnostic path only.
 
 ## Local reset trace
 

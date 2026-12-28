@@ -50,3 +50,51 @@ class BuildTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     diagnostic.build(self.sdk)
                 self.assertEqual(run.call_count, index+1)
+
+    def test_archive_round_trip(self):
+        import zipfile
+        with patch.object(subprocess, 'run'):
+            bundle = diagnostic.build(self.sdk)
+        binary = bundle / 'Contents/MacOS' / diagnostic.NAME
+        binary.write_bytes(b'synthetic')
+        binary.chmod(0o755)
+        signature = bundle / 'Contents/_CodeSignature/CodeResources'
+        signature.parent.mkdir()
+        signature.write_text('fixture')
+        host = bundle.parent / 'diagnostic-host'
+        host.write_text('not part of the archive')
+        with patch.object(subprocess, 'run') as run:
+            run.side_effect = [None, None, subprocess.CalledProcessError(1, 'host')]
+            with self.assertRaises(subprocess.CalledProcessError):
+                diagnostic.package_mac(bundle, host)
+            self.assertFalse(list(bundle.parent.glob('*.zip')))
+            run.side_effect = None
+            archive = diagnostic.package_mac(bundle, host)
+        unpack, verify, smoke = [call.args[0] for call in run.call_args_list[-3:]]
+        self.assertEqual(unpack[:3], ['ditto', '-x', '-k'])
+        restored = unpack[-1] / bundle.name
+        self.assertNotEqual(restored, bundle)
+        self.assertEqual(verify, ['codesign', '--verify', '--strict', restored])
+        self.assertEqual(smoke, [host, restored])
+        with zipfile.ZipFile(archive) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(len(z.namelist()), 4)
+            self.assertTrue(all(n.startswith(bundle.name + '/') for n in z.namelist()))
+            info = z.getinfo(binary.relative_to(bundle.parent).as_posix())
+            self.assertEqual((info.external_attr >> 16) & 0o777, 0o755)
+            self.assertEqual(z.read(info), b'synthetic')
+
+    def test_archive_rejects_unexpected_files_and_links(self):
+        with patch.object(subprocess, 'run'):
+            bundle = diagnostic.build(self.sdk)
+        (bundle / 'Contents/MacOS' / diagnostic.NAME).touch()
+        (bundle / 'Contents/_CodeSignature').mkdir()
+        (bundle / 'Contents/_CodeSignature/CodeResources').touch()
+        extra = bundle / 'Contents/Resources/extra.bin'
+        extra.write_bytes(b'test')
+        with self.assertRaisesRegex(ValueError, 'contents'):
+            diagnostic.package_mac(bundle, self.root / 'host')
+        extra.unlink()
+        extra.symlink_to(self.root)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            diagnostic.package_mac(bundle, self.root / 'host')

@@ -27,4 +27,12 @@ jobs:
       - name: Load the signed diagnostic bundle on Apple Silicon
         run: |
           test "$(uname -m)" = arm64
-          python3 tools/build_diagnostic.py build/sdk
+          python3 tools/build_diagnostic.py build/sdk --package
+      - name: Save verified macOS diagnostic ZIP
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: build/diagnostic-*/R-D50-Diagnostic-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
