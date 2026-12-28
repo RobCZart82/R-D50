@@ -44,18 +44,25 @@ int checkAudition() {
 // A switch can change the physical register even when the value is equal.
 struct LoadPairs {
     unsigned indexed=0, paired=0, equal=0, changed=0, switched=0;
+    bool trace=false;
     struct Load {
+        unsigned step;
         d50::Byte value, bank;
         bool alternate, changed=false, switched=false;
     };
     std::optional<Load> pending;
 
-    void observe(const d50::Cpu& cpu, bool atLoad, const d50::experimental::F8Step& report) {
+    void observe(const d50::Cpu& cpu, bool atLoad, unsigned step, const d50::experimental::F8Step& report) {
         if (atLoad) {
             ++indexed;
-            pending=Load{cpu.accumulator(),cpu.registers.bank(),cpu.alternate};
+            pending=Load{step,cpu.accumulator(),cpu.registers.bank(),cpu.alternate};
         } else if (pending) {
             if (report.transfer==d50::experimental::F8Step::Transfer::ae92) {
+                if (trace)
+                    std::cout << "Pair load=" << std::dec << pending->step << " store=" << step
+                              << " gap=" << step-pending->step-1
+                              << " equal=" << (report.forwarded==pending->value)
+                              << " changed=" << pending->changed << " switched=" << pending->switched << '\n';
                 ++paired;
                 equal+=report.forwarded==pending->value;
                 changed+=pending->changed;
@@ -101,7 +108,7 @@ struct Continuation {
             }
             if (report->transfer==d50::experimental::F8Step::Transfer::ae92 && !firstStore)
                 firstStore=StoreSite{execution.steps()-1,sp};
-            if (extra) pairs.observe(cpu,atLoad,*report);
+            if (extra) pairs.observe(cpu,atLoad,execution.steps()-boot,*report);
         }
         pc=cpu.pc;
         sp=cpu.sp;
@@ -148,7 +155,8 @@ std::optional<bool> compareCheckpoint(unsigned budget) {
 int resumeCheckpoint(int argc, char** argv) {
     const bool compare=std::string_view(argv[1])=="--compare-checkpoint";
     unsigned budget=0, extra=0;
-    if (argc!=3 && (compare || argc!=5 || std::string_view(argv[3])!="--extra-ae92" ||
+    const bool trace=argc==6 && std::string_view(argv[5])=="--trace-pairs";
+    if (argc!=3 && (compare || (argc!=5 && !trace) || std::string_view(argv[3])!="--extra-ae92" ||
                    !d50::experimental::decimal(argv[4],extra) || !extra || extra>126)) return 2;
     if (!d50::experimental::decimal(argv[2],budget) || !budget || budget>65536)
         return 2;
@@ -156,6 +164,7 @@ int resumeCheckpoint(int argc, char** argv) {
         if (auto advanced=compareCheckpoint(budget)) return *advanced ? 0 : 1;
     } else {
         Continuation result;
+        result.pairs.trace=trace;
         if (result.run(std::cin,budget,extra)) {
             result.print("Checkpoint",extra!=0);
             return result.stop=="budget" ? 0 : 1;

@@ -446,9 +446,14 @@ class SequenceTests(unittest.TestCase):
                 0x0a, 0x30, 0x60, 0x01, 0x2c, 0x92, 0xae]
         image[pos:pos+len(code)] = bytes(code)
         image[0x160] = 0x7d
-        def run(extra, steps='1000', initial=1):
-            return subprocess.run([PROBE, '--resume-checkpoint', steps, '--extra-ae92', extra],
+        def run(extra, steps='1000', initial=1, *options):
+            return subprocess.run([PROBE, '--resume-checkpoint', steps, '--extra-ae92', extra, *options],
                                   input=header(initial, 0, 2)+image, capture_output=True, timeout=10)
+        traced = run('126', '1000', 1, '--trace-pairs')
+        self.assertEqual(traced.stdout.count(b'Pair '), 126)
+        self.assertIn(b'Pair load=502 store=504 gap=1 ', traced.stdout)
+        self.assertNotIn(b'7d', traced.stdout)
+        self.assertEqual(run('1', '4', 1, '--unknown').returncode, 2)
         result = run('126')
         self.assertEqual(result.returncode, 1)
         self.assertIn(b'stop=unmapped write=f800', result.stdout)
@@ -481,17 +486,24 @@ class SequenceTests(unittest.TestCase):
                 0x0a, 0x30, 0x60, 0x01]
         image[pos:pos+len(code)] = bytes(code)
 
-        def run(middle, value=0, budget=64):
+        def run(middle, value=0, budget=64, trace=False):
             image[0x160] = value
             tail = middle + [0x2c, 0x92, 0xae]
             image[pos+14:pos+14+len(tail)] = bytes(tail)
-            result = subprocess.run([PROBE, '--resume-checkpoint', str(budget), '--extra-ae92', '1'],
+            result = subprocess.run([PROBE, '--resume-checkpoint', str(budget), '--extra-ae92', '1',
+                                     *(['--trace-pairs'] if trace else [])],
                                     input=header(1, 0, 2)+image, capture_output=True, timeout=10)
             self.assertEqual(result.stderr, b'')
             self.assertIn(b'SP=0000', result.stdout)
             self.assertNotIn(b'7d', result.stdout)
             return result.stdout
 
+        self.assertNotIn(b'Pair ', run([]))
+        self.assertEqual(run([], trace=True).splitlines()[0],
+                         b'Pair load=2 store=4 gap=1 equal=1 changed=0 switched=0')
+        self.assertIn(b'Pair load=2 store=6 gap=3 equal=1 changed=1 switched=0',
+                      run([0xb9, 0x3e, 0xb9, 0x7d], 0x7d, trace=True))
+        self.assertNotIn(b'Pair ', run([], budget=3, trace=True))
         self.assertIn(b'equal=1 changed=0 switched=0', run([], 0x7d))
         self.assertIn(b'equal=0 changed=1 switched=0', run([0xb9, 0x3e], 0x7d))
         self.assertIn(b'equal=1 changed=1 switched=0', run([0xb9, 0x3e, 0xb9, 0x7d], 0x7d))
