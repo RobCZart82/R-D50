@@ -474,6 +474,77 @@ class SequenceTests(unittest.TestCase):
         image[pos+4:pos+8] = bytes([9, 0xf1, 0, 0xf8])
         self.assertIn(b'PC=ae96 stop=unmapped write=f800', run('1').stdout)
 
+    def test_intervening_accumulator_changes(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0x2c, 0x9c, 0xae, 0, 0, 0,
+                0x0a, 0x30, 0x60, 0x01]
+        image[pos:pos+len(code)] = bytes(code)
+
+        def run(middle, value=0, budget=64):
+            image[0x160] = value
+            tail = middle + [0x2c, 0x92, 0xae]
+            image[pos+14:pos+14+len(tail)] = bytes(tail)
+            result = subprocess.run([PROBE, '--resume-checkpoint', str(budget), '--extra-ae92', '1'],
+                                    input=header(1, 0, 2)+image, capture_output=True, timeout=10)
+            self.assertEqual(result.stderr, b'')
+            self.assertIn(b'SP=0000', result.stdout)
+            self.assertNotIn(b'7d', result.stdout)
+            return result.stdout
+
+        self.assertIn(b'equal=1 changed=0 switched=0', run([], 0x7d))
+        self.assertIn(b'equal=0 changed=1 switched=0', run([0xb9, 0x3e], 0x7d))
+        self.assertIn(b'equal=1 changed=1 switched=0', run([0xb9, 0x3e, 0xb9, 0x7d], 0x7d))
+        # SWRS and SEL can select another accumulator even when both hold zero.
+        for middle in ([0x43, 0x43], [5, 0xa9, 5, 0xa8]):
+            self.assertIn(b'equal=1 changed=0 switched=1', run(middle))
+        self.assertIn(b'equal=1 changed=1 switched=1', run([0x43, 0x43], 0x7d))
+        # Neither an incomplete pair nor a rejected second store adds a count.
+        self.assertIn(b'paired=0 equal=0 changed=0 switched=0', run([0xb9, 1], budget=3))
+        self.assertIn(b'paired=1 equal=0 changed=1 switched=0', run([0xb9, 1]))
+
+    def test_compare_checkpoint(self):
+        image = self.poll_image([0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae92
+        code = [9, 0xf1, 0, 0xf8, 0x2c, 0x9c, 0xae, 0, 0, 0,
+                0x0a, 0x30, 0x60, 0x01, 0x0b, 0xfc, 0x34, 0xd2, 0x2c, 0x92, 0xae]
+        image[pos:pos+len(code)] = bytes(code)
+        image[0x160] = 0x7d
+
+        def run(status, steps='512', data=None, *options):
+            result = subprocess.run([PROBE, '--compare-checkpoint', steps, *options],
+                                    input=header(1, 0, 2)+image if data is None else data,
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, status, result.stdout)
+            self.assertEqual(result.stderr, b'')
+            self.assertNotIn(b'7d', result.stdout)
+            return result.stdout
+
+        log = run(0)
+        self.assertIn(b'Baseline boot=14 resumed=4 PC=ae92 stop=unmapped write=f800 SP=d234', log)
+        self.assertIn(b'Trial boot=14 resumed=9 PC=ae92 stop=unmapped write=f800 extra=1', log)
+        self.assertIn(b'indexed=2 paired=1 equal=1 changed=0 switched=0 SP=d234', log)
+        self.assertIn(b'advanced=1', log)
+        self.assertIn(b'advanced=0', run(1, '4'))
+        self.assertIn(b'PC=ae96 stop=budget extra=1', run(0, '5'))
+        for data in (header(1, 0, 2)+image[:-1], header(1, 0, 2)+image+b'x',
+                     header(127, 0, 2)+image):
+            self.assertEqual(run(1, data=data), b'Checkpoint load failed\n')
+        for args in (('0',), ('65537',), ('1', None, '--extra-ae92', '1')):
+            self.assertEqual(run(2, *args), b'')
+        # A different F800 write site and a failed indexed read block both runs.
+        image[pos+12:pos+14] = bytes([0, 0xf8])
+        self.assertEqual(run(1).count(b'read=f800'), 2)
+        image[pos+4:pos+8] = bytes([9, 0xf1, 0, 0xf8])
+        self.assertEqual(run(1).count(b'PC=ae96 stop=unmapped write=f800'), 2)
+
+        # DBNZ returns to AE92 just once. The trial must still reject F9BF.
+        image = self.poll_image([0x3a, 0x81, 2, 0x2c, 0x92, 0xae])
+        image[pos:pos+11] = bytes([9, 0xf1, 0, 0xf8, 0x3b, 0x81, 0xf9, 9, 0xf0, 0xbf, 0xf9])
+        self.assertIn(b'PC=ae99 stop=unmapped read=f9bf extra=1 indexed=0 paired=0', run(0))
+        image[pos+4:pos+6] = bytes([0x14, 0xfe])
+        self.assertEqual(run(1, '65536').count(b'stop=limit'), 2)
+
     def test_checkpoint_preflight(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
         pos = 8192 + 0xae92

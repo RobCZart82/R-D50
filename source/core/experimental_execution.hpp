@@ -22,6 +22,8 @@ class CheckpointExecution {
     std::unique_ptr<State> state;
 
 public:
+    static constexpr std::size_t packedSize=8+7+sizeof(Bus::internal)+sizeof(Bus::firmware)+sizeof(Bus::pcm);
+
     const Bus* bus() const { return state ? state->image.get() : nullptr; }
     const Cpu* cpu() const { return state ? &state->processor : nullptr; }
     PcmRegion selection() const { return state ? state->region : PcmRegion{}; }

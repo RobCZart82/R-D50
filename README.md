@@ -70,9 +70,17 @@ build/probe --resume-checkpoint 512 < "$input"
 build/probe --resume-checkpoint 512 --extra-ae92 1 < "$input"
 ```
 
-The decimal instruction budget ranges from 1 to 65536. The global 65536 limit includes boot. Exit 0 means the requested steps completed. Exit 1 indicates a load failure, instruction fault or the global limit. Exit 2 indicates invalid arguments. PC identifies the next instruction on completion or the fault site. A rejected access reports only its direction and address.
+The decimal instruction budget ranges from 1 to 65536. The global 65536 limit includes boot. Exit 0 means the requested steps completed. Exit 1 indicates a load failure, instruction fault or the global limit. Exit 2 indicates invalid arguments. PC and SP describe the state before the next instruction or before the faulting instruction. A rejected access reports only its direction and address.
 
-The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
+The first command grants no more stores. The second explicitly reserves one additional guarded AE92 store. Use 1–126 extra stores, with at most 127 including the packed target. Larger combined counts fail loading. The summary counts accepted additional stores (`extra`), successful bank 4 indexed loads of form 0A 30 at AE9C (`indexed`), stores paired with the latest such load since the last accepted store (`paired`) and equal byte values (`equal`). For accepted pairs, `changed` counts pairs where A differed from the load after any intervening instruction, even if later restored. `switched` counts pairs where the register bank or RSS changed, regardless of value. The counters cover only the continuation. Equality alone does not establish a hardware function or the source of a byte.
+
+To compare both continuations from a single snapshot, prepare a checkpoint with at most 126 stores and run this command.
+
+```sh
+build/probe --compare-checkpoint 512 < "$HOME/Library/Application Support/R-D50/checkpoint.bin"
+```
+
+This offline experiment uses bank 4 and flat RAM. Both runs start from reset with the same instruction budget. The trial permits one extra guarded store. Exit 0 (`advanced=1`) means the trial accepted the AE92 write to F800 at the baseline rejection step with matching SP and boot length. Check the trial stop separately for a later fault. Exit 1 means no such advance or an input failure. Invalid arguments return 2. Keep the packed file private.
 
 ## Optional diagnostic VST3
 
