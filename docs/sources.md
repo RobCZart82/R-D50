@@ -67,3 +67,5 @@ Before copying code, record the upstream commit permalink, files, authors, licen
 ## Apple Silicon bundle tests
 
 Reviewed 2026-12-28. Apple's [Bundle Programming Guide](https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFBundles/AccessingaBundlesContents/AccessingaBundlesContents.html) describes resolving a bundle from a filesystem URL. The diagnostic host opens the plug-in bundle, verifies its identifier and resolves its exported functions through Core Foundation. [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) lists the arm64 macOS runners. This test exercises the synthetic instrument only.
+
+[Upload Artifact v7 metadata](https://github.com/actions/upload-artifact/blob/cf430e030ddbb5b0abf93d22962f4752f3646cd9/action.yml) documents single-file upload with `archive: false`. Use the pretested ZIP as the artifact so GitHub does not repackage the executable. Only push jobs upload artifacts.

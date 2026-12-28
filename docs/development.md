@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-28 — Package and reload the arm64 diagnostic bundle
+
+The previous change passed all six dynamic signal tests on the macOS ARM64 runner in Core run 52201150796 after retrying a cancelled job. Added an optional ZIP stage with an explicit file list. Extract the archive to a fresh directory, verify the signature and run the test host again before making it available as a push artifact. The archive contains only the diagnostic bundle and its license. It is ad hoc signed for development and has no notarization.
+
+The Linux suite passed fifteen C++ suites, twenty-three Python tests, thirty-five CLI cases and the six VST3 combinations. The diagnostic module also passed ASan and UBSan with leak checks off. Packaging fixtures check executable permissions, contents, symlink rejection and failed reloads. Native REAPER and the real D-50 2.22 ROM still require independent testing.
+
 ## 2026-12-28 — Resolve the diagnostic VST3 through its macOS bundle
 
 The Apple host now receives the bundle directory and loads its executable through Core Foundation. It checks the plug-in identifier and passes the plug-in bundle to bundleEntry. Previously the host opened the raw binary and supplied its own main bundle. The builder checks for arm64, signs the fresh bundle and verifies its signature before loading it.
