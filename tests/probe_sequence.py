@@ -690,6 +690,82 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(p.stderr, b'')
         self.assertEqual(p.stdout, b'Audition words=2 replay=64 stereo=matched timelines=6 triggers=3\n')
 
+    def discover(self, image, status, *args):
+        p = subprocess.run([PROBE, *args], input=image, capture_output=True, timeout=10)
+        self.assertEqual((p.returncode, p.stderr), (status, b''), p.stdout)
+        return p.stdout
+
+    def test_find_cycle_respects_store_ceiling(self):
+        image = self.route_image([0xc3], value=0)
+        flag = '--find-cycle'
+        self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=127\n')
+        for index in (126, 125, 7, 3, 0):
+            image[0x160+index] = 0x7d
+            if index == 126:
+                self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=127\n')
+            else:
+                expected = f'Cycle boot={max(1, index-2)}\n'.encode()
+                self.assertEqual(self.discover(image, 0, flag), expected)
+        self.assertEqual(self.discover(image, 2, flag, '1'), b'')
+        self.assertEqual(self.discover(image[:-1], 2, flag), b'')
+        self.assertEqual(self.discover(image+b'x', 2, flag), b'')
+
+    def test_find_cycle_limits_each_replay(self):
+        flag = '--find-cycle'
+        # Jump, load, increment B, counted delay, jump and store.
+        for n in (59, 60):
+            image = self.route_image([0xc3, 0xba, n-1, 0x32, 0xfe], value=0)
+            image[0x161] = 1
+            if n == 59:
+                self.assertEqual(self.discover(image, 0, flag), b'Cycle boot=1\n')
+            else:
+                self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=127\n')
+        # DBNZ C from zero delays every interval.
+        image = self.route_image([0xc3], value=0)
+        pos = 8192 + 0xae96
+        image[pos:pos+5] = bytes([0x32, 0xfe, 0x2c, 0x9c, 0xae])
+        image[0x162] = 1
+        self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=127\n')
+        # Reset C to one after the first long delay. The second store can end boot.
+        image[8192+0xaea0:8192+0xaea6] = bytes([0xc3, 0xba, 1, 0x2c, 0x92, 0xae])
+        self.assertEqual(self.discover(image, 0, flag), b'Cycle boot=2\n')
+        image = self.route_image([0xc3], value=0)
+        image[0x162] = 1
+        # A varying but incomplete suffix must fail on an unmapped read.
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+5] = bytes([0xba, 4, 0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae96
+        image[pos:pos+6] = bytes([0x32, 4, 9, 0xf0, 0xbf, 0xf9])
+        self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=4\n')
+        image[8192+0xae38+12] = 5
+        self.assertEqual(self.discover(image, 0, flag), b'Cycle boot=1\n')
+        image = self.route_image([0xc3, 0x65, 0, 0xc0, 0xba, 1, 0x15, 0], value=0)
+        image[0x161] = 1
+        self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=127\n')
+
+    def test_find_pair_checks_every_offset(self):
+        image = self.route_image([0xc3], value=0)
+        flag = '--find-pair'
+        self.assertEqual(self.discover(image, 1, flag, '3'), b'Cycle unavailable stores=127\n')
+        image[0x164] = 1
+        for args in ([], ['1'], ['131073'], ['-2'], ['3x'], ['3', '4']):
+            self.assertEqual(self.discover(image, 2, flag, *args), b'')
+        self.assertEqual(self.discover(image, 1, flag, '2'), b'Windows unavailable\n')
+        # Last possible pair. Equal decoded windows, then vary only the final word.
+        image[-12:-10] = image[-6:-4] = bytes([0x7f, 0xff])
+        self.assertEqual(self.discover(image, 1, flag, '3'), b'Windows unavailable\n')
+        image[-2:] = bytes([0xff, 0xff])
+        self.assertEqual(self.discover(image, 0, flag, '3'), b'Pair boot=2 first=262138 length=3\n')
+        # An earlier, unaligned start wins. Check actual playback from this configuration.
+        pcm = 8192 + 65536
+        image[pcm+6:pcm+8] = image[pcm+10:pcm+12] = bytes([0xff, 0xff])
+        self.assertEqual(self.discover(image, 0, flag, '3'), b'Pair boot=2 first=1 length=3\n')
+        config = header(2, 1, 3, paired=True)
+        self.assertEqual(self.discover(config+image, 0, '--compare-audition'),
+                         b'Audition windows=2 stereo=matched triggers=5\n')
+        self.assertEqual(self.discover(image, 0, flag, '131072'),
+                         b'Pair boot=2 first=0 length=131072\n')
+
     def test_paired_window_comparison(self):
         image = self.route_image([0xc3], value=0)
         image[0x161] = image[0x163] = 1

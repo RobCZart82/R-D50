@@ -76,4 +76,26 @@ int main() {
         offset+=size;
     }
     CHECK(whole==split && offset==whole.size());
+
+    // Compare the sliding scan with exhaustive search over every binary
+    // pattern in an eight-word subrange, including the last possible start.
+    for (unsigned pattern=0; pattern<256; ++pattern) {
+        for (unsigned i=0; i<8; ++i)
+            bus.pcm[2*(i+3)]=(pattern>>i)&1;
+        for (unsigned width=2; width<=4; ++width) {
+            const unsigned mask=(1u<<width)-1;
+            std::optional<std::size_t> expected;
+            for (unsigned i=0; i+2*width<=8; ++i) {
+                const auto a=(pattern>>i)&mask, b=(pattern>>(i+width))&mask;
+                if (a && b && a!=mask && b!=mask && a!=b) {
+                    expected=i+3;
+                    break;
+                }
+            }
+            CHECK(firstWindowPair(bus,{3,11},width)==expected);
+        }
+    }
+    CHECK(!firstWindowPair(bus,{3,11},1));
+    CHECK(!firstWindowPair(bus,{3,11},5));
+    CHECK(!firstWindowPair(bus,{8,1},2));
 }

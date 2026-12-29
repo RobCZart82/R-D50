@@ -1,3 +1,4 @@
+#include "discovery.hpp"
 #include "f9bf_survey.hpp"
 #include "f9bf_impact.hpp"
 #include "ae92_trace.hpp"
@@ -164,6 +165,28 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
+    const bool findPair=argc>1 && std::string_view(argv[1])=="--find-pair";
+    if (findPair || (argc>1 && std::string_view(argv[1])=="--find-cycle")) {
+        using namespace d50::experimental;
+        unsigned width=0;
+        if (findPair) {
+            if (argc!=3 || !decimal(argv[2],width) || width<2 || width>PcmDecoder::words/2)
+                return 2;
+        } else if (argc!=2) return 2;
+        const auto boot=findCycle(b);
+        if (!boot) return 1;
+        if (!findPair) {
+            std::cout << "Cycle boot=" << *boot << '\n';
+            return 0;
+        }
+        const auto first=firstWindowPair(b,{0,PcmDecoder::words},width);
+        if (!first) {
+            std::cout << "Windows unavailable\n";
+            return 1;
+        }
+        std::cout << "Pair boot=" << *boot << " first=" << *first << " length=" << width << '\n';
+        return 0;
+    }
     const bool sources=argc>1 && std::string_view(argv[1])=="--compare-ae92-sources";
     if (sources || (argc>1 && std::string_view(argv[1])=="--compare-ae92"))
         return argc==3 ? d50::experimental::compareAE92(b,argv[2],sources) : 2;

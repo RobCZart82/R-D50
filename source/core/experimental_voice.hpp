@@ -12,6 +12,29 @@ struct PcmRegion {
     }
 };
 
+// First two adjacent, different, nonconstant windows wholly within range.
+// Track the latest changes in two streams one width apart. A change at
+// the left edge compares against a word outside the window and cannot count.
+inline std::optional<std::size_t> firstWindowPair(const Bus& bus, PcmRegion range,
+                                                   std::size_t width) {
+    if (!range.valid() || width<2 || width>(range.end-range.first)/2) return {};
+    PcmDecoder decoder;
+    std::size_t changedA=0, changedB=0, unequalEnd=0;
+    float previousA=0, previousB=0;
+    for (auto i=range.first; i<range.end-width; ++i) {
+        const auto a=*decoder.read(bus,i), b=*decoder.read(bus,i+width);
+        if (a!=previousA) changedA=i;
+        if (b!=previousB) changedB=i;
+        if (a!=b) unequalEnd=i+1;
+        previousA=a;
+        previousB=b;
+        if (i+1<range.first+width) continue;
+        const auto start=i+1-width;
+        if (changedA>start && changedB>start && unequalEnd>start) return start;
+    }
+    return {};
+}
+
 class PcmVoice {
     // Q32.32 position and stride. Limit a single step to one ROM span so
     // addition fits even at the last word. Wrap with a single remainder.

@@ -63,7 +63,7 @@ def panel_marks(directory):
 def main(args):
     data = load(args[0])
     print('IC25 + IC22 v2.22 + IC30 OK:', len(data), 'bytes', flush=True)
-    if args[1:2] != ['--survey-f9bf']:
+    if len(args)<2 or args[1] not in ('--survey-f9bf', '--find-cycle', '--find-pair'):
         print('Selected SVGs:', dict(panel_marks(root/'artwork/d50')), flush=True)
     return subprocess.run([root/'build'/'probe', *args[1:]], input=data).returncode
 

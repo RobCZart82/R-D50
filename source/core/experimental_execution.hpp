@@ -77,11 +77,9 @@ public:
     std::optional<Trigger> replayNext() noexcept {
         if (!gated()) return {};
         auto& bus=*state->image;
-        if (bus.bank!=4 || bus.f9bfSample || bus.nextF8Store || bus.expectedForward ||
-            bus.traceF8Write) return {};
-        for (unsigned i=1; i<=64 && steps()<65536; ++i) {
-            // Exclude MOVM/MOVBK. One instruction can transfer 256 bytes.
-            if (bus.read(state->processor.pc)==0x15) break;
+        if (!replayReady(bus)) return {};
+        for (unsigned i=1; i<=replayStepLimit && steps()<checkpointStepLimit; ++i) {
+            if (!replayInstruction(bus,state->processor)) break;
             const auto report=state->session.step(state->processor,bus);
             if (report.status!=Status::ran) break;
             ++state->completed;
@@ -97,7 +95,7 @@ public:
 
     // One instruction per call. The original 65536-step ceiling includes boot.
     std::optional<F8Step> step() {
-        if (!state || gated() || state->stopped || steps()>=65536) return {};
+        if (!state || gated() || state->stopped || steps()>=checkpointStepLimit) return {};
         const auto report=state->session.step(state->processor,*state->image);
         if (report.status!=Status::ran) state->stopped=true;
         else {
@@ -143,21 +141,8 @@ private:
         auto image=std::make_unique<Bus>();
         if (!read(image->internal) || !read(image->firmware) || !read(image->pcm) ||
             input.peek()!=std::istream::traits_type::eof() || input.bad()) return false;
-        if (paired) {
-            // Require distinct, nonconstant windows before entering the audio thread.
-            const auto width=region.end-first;
-            PcmDecoder decoder;
-            const auto a=decoder.read(*image,first), b=decoder.read(*image,region.end);
-            bool variedA=false, variedB=false, different=false;
-            for (std::size_t n=0; n<width; ++n) {
-                const auto x=decoder.read(*image,first+n), y=decoder.read(*image,region.end+n);
-                variedA |= x!=a;
-                variedB |= y!=b;
-                different |= x!=y;
-                if (variedA && variedB && different) break;
-            }
-            if (!variedA || !variedB || !different) return false;
-        }
+        if (paired && !firstWindowPair(*image,{first,region.end+number(4)},number(4)))
+            return false;
         const auto options=prepareCheckpoint(*image,header[0]+extraStores,0);
         auto session=F8Session::create(*image,options);
         if (!session) return false;
