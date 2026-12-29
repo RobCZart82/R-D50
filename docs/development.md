@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Isolate final-poll effects at one selected AE92 store
+
+Add `--at-store` to the offline F9BF impact comparison. Count address, load and output changes only at the requested store, after validating the whole path. An unpaired write can still change its output. The original whole-prefix report is unchanged.
+
+Two new cases initially exited with argument errors. Both now pass, including a table index that changes store 2 and is cleared before store 3, and a reconverging branch excluded from the counts. Next distinguish a changed load from a load that actually contributes to the changed output.
+
 ## 2026-12-29 — Check the actual Note On transfer alongside playback
 
 Run `python3 tools/check_installed.py` from the checkout. Compile a temporary probe and check reset stability, installed playback, bit flow at the selected boot count plus one, and direct versus gated audio. Continue after a failed comparison and preserve its failure status. At 127 stores keep the survey and playback evidence and report the unavailable continuation.

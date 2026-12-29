@@ -23,6 +23,10 @@ struct PollImpact {
     unsigned paired=0, addressChanges=0, dataChanges=0;
     unsigned first=0, later=0, earliest=0, diverged=0;
 
+    struct Selected {
+        unsigned address=0, data=0, output=0;
+    } selected;
+
     bool run(const Bus& initial, unsigned target, Byte sample) {
         if (target<2 || target>payloads.size()) return false;
         auto bus=std::make_unique<Bus>(initial);
@@ -70,6 +74,11 @@ struct PollImpact {
             }
             if (++writes==target) {
                 // Commit counts only after the entire trial stayed aligned.
+                if (sample) {
+                    selected.address+=load && load->address!=ref->address;
+                    selected.data+=load && load->value!=ref->value;
+                    selected.output+=payloads[target-1]!=*report.forwarded;
+                }
                 first+=changedFirst;
                 addressChanges+=changedAddress;
                 dataChanges+=changedData;
@@ -85,13 +94,20 @@ struct PollImpact {
     }
 };
 
-inline int checkPollImpact(const Bus& initial, unsigned target, unsigned* earliest=nullptr) {
+inline int checkPollImpact(const Bus& initial, unsigned target, unsigned* earliest=nullptr,
+                           bool atStore=false) {
     if (target<2 || target>127) return 2;
     PollImpact impact;
     if (!impact.run(initial,target,0)) return 1;
     for (unsigned bit=0; bit<8; ++bit) {
         if (bit==1) continue; // BT A.1 must fall through to the guarded store.
         if (!impact.run(initial,target,Byte(1u<<bit))) ++impact.diverged;
+    }
+    if (atStore) {
+        std::cout << "F9BF target=" << target << " paired=" << impact.sources[target-1].has_value()
+                  << " address=" << impact.selected.address << " data=" << impact.selected.data
+                  << " output=" << impact.selected.output << " diverged=" << impact.diverged << '\n';
+        return impact.diverged ? 1 : 0;
     }
     std::cout << "F9BF stores=" << target << " trials=7 first=" << impact.first
               << " later=" << impact.later << " earliest=" << impact.earliest
