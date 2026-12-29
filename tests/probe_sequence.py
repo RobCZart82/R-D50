@@ -671,6 +671,12 @@ class SequenceTests(unittest.TestCase):
             p = subprocess.run([PROBE, '--check-audition'], input=config+image,
                                capture_output=True, timeout=10)
             self.assertEqual((p.returncode, p.stdout, p.stderr), (status, message+b'\n', b''))
+            comparison = subprocess.run([PROBE, '--compare-audition'], input=config+image,
+                                        capture_output=True, timeout=10)
+            expected = (b'Audition gate unavailable\n' if status else
+                        b'Audition words=2 cycle=3,3,3,4 stereo=matched timelines=6 triggers=5\n')
+            self.assertEqual((comparison.returncode, comparison.stdout, comparison.stderr),
+                             (status, expected, b''))
 
     def test_checkpoint_note_gate(self):
         image = self.route_image()

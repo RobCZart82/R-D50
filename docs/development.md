@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Compare playback against a separately stepped cycle
+
+For RD50SEQ1, measure each interval with ordinary offline CPU stepping from the same boot point. Compare replay lengths, cycle positions and stereo playback at three rates in float and double precision. A fifth trigger checks wrap. Keep the existing reports for the two older formats.
+
+The previous probe rejected sequence comparison. The new synthetic test verifies a 3, 3, 3, 4 instruction cycle and rejection when the fourth transfer fails. All 17 C++ suites, 35 Python tests, 66 probe cases and 24 Linux VST3 host combinations passed. ASan and UBSan passed on the probe, checkpoint tests and all three Checkpoint host modes with leak checks off. Private 2.22 input and native REAPER remain unverified.
+
 ## 2026-12-29 — Prepare and host-test the four-store Checkpoint mode
 
 The new `--four-stores` option requires the probe to confirm a varying signal and a complete four-store preflight before writing the private input. It cannot be combined with `--next-store`. The installed snapshot reader checks the tighter store limit. The VST3 smoke test rejects a synthetic fourth-transfer fault, then accepts the same fixture after the fault is removed.
