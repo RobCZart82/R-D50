@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Forward accepted F8 writes to a private per-CPU sink
+
+Add a separate, nullable write sink for offline co-simulation. Keep the existing metadata observer payload-free. Notify the sink after bus acceptance only and only for F800–F9FF. No read, permission, default device or plugin callback was added.
+
+The bridge test passed with the initial forwarded byte and all five MOVBK bytes in order, including zeros. A rejected high-byte write, an unrelated work RAM write and a second CPU sent no data to the monitor. Next exercise the sink with a pinned external LA32 model.
+
 ## 2026-12-29 — Reproduce the low-byte experiment with an external LA32 model
 
 Add a standalone ROM-free test against an optional external checkout, separate from the plugin build. Expose `--la32-bus` through the installed and ZIP tools. Check that the installed observer receives only verified chip images and that neither command lists artwork paths.

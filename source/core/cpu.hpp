@@ -88,6 +88,15 @@ struct Cpu {
     };
     IoObserver* observer=nullptr;
 
+    // Opt-in local co-simulation. Never serialize or log these payloads.
+    // The caller owns the sink. It cannot grant an access or supply a read.
+    struct F8WriteSink {
+        virtual void accepted(Word address, Byte value)=0;
+    protected:
+        ~F8WriteSink()=default;
+    };
+    F8WriteSink* f8Sink=nullptr;
+
     // FE00..FEFF is internal data RAM. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
     std::optional<Byte> load(Bus& b, Word address) {
@@ -104,6 +113,8 @@ struct Cpu {
         }
         const bool accepted=b.write(address,value);
         if (observer && address>=0xe000) observer->access(address,true,accepted);
+        if (accepted && f8Sink && address>=0xf800 && address<0xfa00)
+            f8Sink->accepted(address,value);
         if (accepted) return true;
         unmappedData=address;
         attemptedWrite=value;
