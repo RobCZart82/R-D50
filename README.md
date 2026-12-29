@@ -43,7 +43,7 @@ python3 -m unittest -v
 
 ## Optional R-D50 Checkpoint VST3
 
-This separate instrument auditions a manually selected IC30 range only after the local CPU reaches the requested AE92 store. It uses the same experimental reset as the offline PCM check. The CPU stops at the checkpoint. MIDI drives a monophonic one-shot directly. Neither pitch nor wave selection comes from the firmware. There is no patch engine or fallback tone.
+This separate instrument auditions a manually selected IC30 range only after the local CPU reaches the requested AE92 store. It uses the same experimental reset as the offline PCM check. By default the CPU stops at the checkpoint. MIDI drives a monophonic one-shot directly. Neither pitch nor wave selection comes from the firmware. There is no patch engine or fallback tone.
 
 1. Build the probe and confirm the checkpoint using the [offline PCM check](#offline-ae92-to-pcm-signal-check). Start with one write. A constant window may be inaudible. An unreached checkpoint prevents initialization.
 2. With REAPER closed, run the following command from the repository root using a private archive supported by `tools/check.py`. The three numbers select the required write count, first IC30 word and length in words. The example uses an arbitrary region, with no known patch association.
@@ -58,7 +58,21 @@ With `--verify`, the helper passes the exact candidate bytes to `build/probe --c
 4. Extract `R-D50-Checkpoint-arm64.zip` from the [latest successful Core push](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush), or add `--checkpoint` to the local build command below. The macOS development bundle is ad hoc signed and has no notarization. Copy only `R-D50 Checkpoint.vst3` into `~/Library/Audio/Plug-Ins/VST3/` and rescan in native REAPER.
 5. Start with low monitor volume. Raw regions can contain abrupt transitions or DC. MIDI note 69 plays 48000 words per second at up to 1/16 gain. Note-off stops playback. Other notes transpose by equal-tempered semitones. This test rate has no implied hardware meaning.
 
-The build uses synthetic bytes in an isolated temporary home directory, checks two rejected inputs and tests playback at three rates in both sample formats. No private input is needed for the build.
+The build uses synthetic bytes in an isolated temporary home directory, checks three rejected inputs and tests both playback modes at three rates in both sample formats. No private input is needed for the build.
+
+### Experimental Note On replay
+
+Use the current Checkpoint bundle and a rebuilt probe. With REAPER closed, choose 1–126 boot stores and a known varying PCM range. For example, to test the transition from the first to the second guarded AE92 store with an arbitrary region, run
+
+```sh
+python3 tools/prepare_checkpoint.py /path/to/d50.zip 1 0 16384 --next-store
+```
+
+This opt-in format (`RD50GAT1`) always verifies a note through the probe before saving. Add `--replace` only to replace an existing private input. To return to direct playback, prepare the ordinary input with `--verify --replace` and omit `--next-store`. Older bundles and the offline continuation commands below accept only the ordinary `RD50PCM1` format.
+
+Each effective Note On replays the same frozen CPU and session state up to the **next** accepted AE92 write to F800. The replay restores work RAM and starts the chosen region on the note frame. The preflight rejects faults, opcode `0x15` (MOVM/MOVBK), and runs exceeding 64 additional instructions or the global 65536-step budget. No instruction-to-sample clock is assumed.
+
+This is a test of the playback path. The note triggers execution, but its pitch and velocity never enter firmware. The store payload does not select a waveform. Expect the same audio as direct audition for a successful replay. Use the same MIDI sequence and PCM selection to compare them.
 
 ### Continue from a private checkpoint offline
 

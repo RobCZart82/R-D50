@@ -15,6 +15,7 @@ class CheckpointInstrument {
     std::array<double,128> rates{};
     std::optional<Note> active;
     bool prepared=false;
+    unsigned replaySteps=0;
 
 public:
     static constexpr unsigned maxNotes=256;
@@ -26,7 +27,10 @@ public:
 
     std::optional<Note> activeNote() const noexcept { return active; }
 
+    unsigned triggerSteps() const noexcept { return replaySteps; }
+
     void reset() noexcept {
+        replaySteps=0;
         voice.stop();
         active.reset();
     }
@@ -35,7 +39,7 @@ public:
     bool load(std::istream& input) {
         reset();
         prepared=false;
-        return execution.load(input);
+        return execution.loadPlayback(input);
     }
 
     bool prepare(double hz) {
@@ -57,6 +61,13 @@ public:
             while (next<count && notes[next].frame==pos) {
                 const auto& n=notes[next++];
                 if (n.velocity>0) {
+                    // The gate checks a real executed store, without
+                    // interpreting the byte as a wave or note number.
+                    if (execution.gated()) {
+                        const auto trigger=execution.replayNext();
+                        if (!trigger) { reset(); return false; }
+                        replaySteps=trigger->instructions;
+                    }
                     if (!voice.start(execution.selection(),rates[n.pitch])) return false;
                     active=n;
                 } else if (active && active->matches(n)) reset();

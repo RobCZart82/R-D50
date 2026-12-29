@@ -40,6 +40,24 @@ class CheckpointTests(unittest.TestCase):
             prep.prepare('fixture', 2, 1, 10, replace=True)
             self.assertEqual(path.read_bytes(), prep.header(2, 1, 10) + b'synthetic')
 
+    def test_next_store_always_preflights_and_protects_existing_input(self):
+        self.assertEqual(prep.header(126, 0, 2, next_store=True)[:8], b'RD50GAT1')
+        with self.assertRaises(ValueError):
+            prep.header(127, 0, 2, next_store=True)
+        with patch.object(Path, 'home', return_value=self.root), patch.object(
+                prep, 'load', return_value=b'synthetic'), patch.object(subprocess, 'run') as run:
+            dest = prep.prepare('fixture', 1, 0, 2)
+            old = dest.read_bytes()
+            # A direct-mode probe result cannot approve the gate.
+            run.return_value = subprocess.CompletedProcess([], 0, b'Checkpoint stereo=varying\n')
+            with self.assertRaises(ValueError):
+                prep.prepare('fixture', 1, 0, 2, next_store=True, replace=True)
+            self.assertEqual(dest.read_bytes(), old)
+            run.return_value = subprocess.CompletedProcess([], 0, b'Checkpoint stereo=varying next-store=accepted\n')
+            prep.prepare('fixture', 1, 0, 2, next_store=True, replace=True)
+            self.assertEqual(dest.read_bytes(), b'RD50GAT1'+old[8:])
+            self.assertEqual(run.call_args.kwargs['input'], dest.read_bytes())
+
     def test_preflight_before_replace(self):
         with patch.object(Path, 'home', return_value=self.root), patch.object(
                 prep, 'load', return_value=b'synthetic'), patch.object(subprocess, 'run') as run:
@@ -74,6 +92,9 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'org.rd50.checkpoint.vst3')
         for index in (0, 4):
             self.assertIn('-DRD50_CHECKPOINT', run.call_args_list[index].args[0])
-        for call in run.call_args_list[-3:]:
+        host_calls = [call for call in run.call_args_list if 'env' in call.kwargs]
+        self.assertEqual([call.args[0][-1] == '--reject' for call in host_calls],
+                         [True, True, False, True, False])
+        for call in host_calls:
             self.assertFalse(Path(call.kwargs['env']['HOME']).exists())
         self.assertFalse(list(bundle.rglob('*.bin')))

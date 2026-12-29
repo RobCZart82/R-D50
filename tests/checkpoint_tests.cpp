@@ -64,10 +64,66 @@ int main() {
     std::istringstream endless(unreachable);
     CHECK(!execution.load(endless) && !execution.step() && !execution.bus());
 
+    // The opt-in format freezes boot. Only playback may request it.
+    auto gated=loop;
+    gated.replace(0,8,"RD50GAT1");
+    std::istringstream gateInput(gated);
+    CHECK(!execution.load(gateInput));
+    gateInput.clear();
+    gateInput.seekg(0);
+    CHECK(execution.loadPlayback(gateInput) && execution.gated());
+    CHECK(execution.steps()==14 && execution.writes()==1 && execution.cpu()->pc==0xae96);
+    CHECK(!execution.step());
+    for (int i=0; i<3; ++i) {
+        const auto trigger=execution.replayNext();
+        CHECK(trigger && trigger->instructions==4 && trigger->payload==0x71);
+        CHECK(execution.steps()==14 && execution.writes()==1);
+        CHECK(execution.cpu()->pc==0xae96 && execution.bus()->work[0x12]==0);
+    }
+    auto playback=[&](const std::string& bytes) {
+        std::istringstream file(bytes);
+        return execution.loadPlayback(file);
+    };
+    CHECK(playback(data) && !execution.gated() && !execution.replayNext());
+    auto broken=gated;
+    broken.replace(base+0xae96,4,"\x09\xf0\xbf\xf9",4);
+    CHECK(!playback(broken) && !execution.bus() && !execution.replayNext());
+    broken.replace(base+0xae96,4,"\x09\xf1\x00\xf8",4);
+    CHECK(!playback(broken));
+    broken=gated;
+    broken[8]=127;
+    CHECK(!playback(broken));
+    // DBNZ C takes N instructions. Include the branch and final store.
+    auto bounded=gated;
+    bounded.replace(base+0xae96,7,"\xba\x3d\x32\xfe\x2c\x92\xae",7);
+    CHECK(playback(bounded));
+    const auto zero=execution.replayNext();
+    CHECK(zero && zero->instructions==64 && zero->payload==0);
+    bounded[base+0xae97]=62;
+    CHECK(!playback(bounded) && !execution.gated());
+    // MOVM is never executed by the bounded replay, even with C=1.
+    bounded.replace(base+0xae96,10,"\x65\x00\xc0\xba\x01\x15\x00\x2c\x92\xae",10);
+    CHECK(!playback(bounded));
+
     CHECK(!synth.prepare(48000));
     CHECK(load(data) && synth.prepare(48000));
     const Note start{1,1,69,4,1};
     float l[8]{},r[8]{};
+    // The preflight does not start audio. Only a Note On replays the CPU.
+    CHECK(load(gated) && synth.prepare(48000));
+    CHECK(synth.process(l,r,8,nullptr,0) && !synth.triggerSteps());
+    for (int i=0; i<8; ++i) CHECK(l[i]==0 && r[i]==0);
+    const Note triggers[]={start,{4,1,69,5,0.5f},{5,1,69,5,0}};
+    CHECK(synth.process(l,r,4,triggers,1) && synth.triggerSteps()==4);
+    CHECK(l[0]==0 && l[1]==0.0625f && r[2]==-0.0625f && r[3]==0);
+    synth.reset();
+    CHECK(!synth.triggerSteps());
+    CHECK(synth.process(l,r,8,triggers,3));
+    CHECK(l[1]==0.0625f && r[4]==0.03125f && l[5]==0 && !synth.triggerSteps());
+    CHECK(!load(broken) && !synth.prepare(48000));
+    CHECK(load(data) && synth.prepare(48000));
+    CHECK(synth.process(l,r,2,&start,1) && l[1]==0.0625f && !synth.triggerSteps());
+    synth.reset();
     CHECK(synth.process(l,r,2,&start,1) && l[0]==0 && l[1]==0.0625f);
     CHECK(synth.process(l,r,2,nullptr,0) && r[0]==-0.0625f && l[1]==0);
     CHECK(synth.prepare(96000));

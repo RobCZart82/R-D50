@@ -40,7 +40,9 @@ int checkAudition() {
     }
     if (!instrument.process(left.data(),right.data(),1,nullptr,0) || left[0]!=0 || right[0]!=0)
         return 2;
-    std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant") << '\n';
+    std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant");
+    if (varying && instrument.triggerSteps()) std::cout << " next-store=accepted";
+    std::cout << '\n';
     return varying ? 0 : 1;
 }
 

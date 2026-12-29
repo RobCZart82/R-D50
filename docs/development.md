@@ -2,6 +2,24 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Exercise direct and gated playback in the VST3 host
+
+The smoke test now rejects a gated input with no second store, then adds a synthetic indexed load and guarded write and repeats the host matrix. This runs for local modules and signed macOS bundles, including the unpacked archives. The staging regression first failed against the three original host calls and now checks all five in isolated temporary homes.
+
+All 17 C++ suites, 29 Python tests, 58 probe cases and 18 Linux host combinations passed. ASan and UBSan passed for checkpoint tests, the probe and both Checkpoint playback modes with leak checks off. No local 2.22 ROM or native REAPER session was available. Next compare the two modes on the same private input before investigating note delivery and waveform selection.
+
+## 2026-12-29 — Require the next accepted AE92 write on each experimental Note On
+
+Checkpoint now recognizes the optional playback format. A Note On replays the bounded continuation before starting the selected PCM region at the event frame. No note means no replay. Note Off, reset and direct audition retain their original semantics. The firmware does not receive pitch or velocity, and the payload has no assigned wave meaning. This tests an artificial trigger condition only.
+
+The new instrument and launcher regressions failed on the previous code. The C++ test now covers silence, exact onset, retrigger, stop and fallback to ordinary input. Five checkpoint probe cases and five Python preparation tests passed. The new `--next-store` option requires successful in-memory verification before replacing any private input. Next test actual VST3 loading and playback with both formats.
+
+## 2026-12-29 — Replay one bounded firmware continuation from a frozen checkpoint
+
+Added an opt-in RD50GAT1 playback input. Reserve one additional AE92 store and verify it at load time. Each replay copies CPU and session state and restores bank 4 work RAM after execution. Stop at the next guarded F800 write, a fault, 64 instructions or the remaining reset budget, whichever comes first. Exclude MOVM and MOVBK to avoid hidden block transfers. The limit is a software budget, without a hardware timing interpretation.
+
+The new C++ regression failed to compile before the implementation and now passes. It covers repeated writes to work RAM, a zero payload, the 64 versus 65 instruction boundary, a blocked read, a wrong store site and rejection by the offline continuation loader. Next connect replay to a note without changing the existing direct audition mode.
+
 ## 2026-12-29 — Keep local artwork paths out of the survey report
 
 The Python launcher skips artwork discovery for the survey while retaining ZIP verification, the probe exit code and the usual artwork report for other modes. A mocked launcher test checks these boundaries without a ROM. All 28 Python unit tests passed.

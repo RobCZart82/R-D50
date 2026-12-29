@@ -51,6 +51,16 @@ def smoke(host, target, checkpoint):
         path.write_bytes(header(1, 261888, 256) + image)
         subprocess.run([host, target], env=env, check=True, timeout=30)
 
+        # The same boot passes direct playback but cannot pass the gate.
+        gated = header(1, 261888, 256, next_store=True)
+        path.write_bytes(gated + image)
+        subprocess.run(reject, env=env, check=True, timeout=30)
+        # Now provide a real indexed load and a second guarded store.
+        tail = [0x2c, 0x9c, 0xae, 0, 0, 0, 0x0a, 0x30, 0x60, 1, 0x2c, 0x92, 0xae]
+        image[start+4:start+4+len(tail)] = bytes(tail)
+        path.write_bytes(gated + image)
+        subprocess.run([host, target], env=env, check=True, timeout=30)
+
 
 def package_mac(bundle, host, checkpoint=False):
     """Only package known files from the signed bundle we just built."""
