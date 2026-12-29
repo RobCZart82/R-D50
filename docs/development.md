@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Run the optional LA32 model alongside a guarded CPU reset
+
+Add an isolated local C++17 experiment under experiments/la32. Feed accepted writes into the external chip with a provisional linear F800 base, D-550-style PCM window and one slot per completed instruction. Keep status reads under the original reset script. Count frames containing any nonzero channel without exporting samples. The ordinary plugin and CI have no external dependency.
+
+With the pinned model the synthetic 127-store case reached 519 steps, 132 low and two high writes. All 16 complete frames were silent. Stopping one store early returned failure and the two invalid input lengths were rejected. These are synthetic data-flow checks only. Next verify source identity and automate the private build.
+
 ## 2026-12-29 — Forward accepted F8 writes to a private per-CPU sink
 
 Add a separate, nullable write sink for offline co-simulation. Keep the existing metadata observer payload-free. Notify the sink after bus acceptance only and only for F800–F9FF. No read, permission, default device or plugin callback was added.
