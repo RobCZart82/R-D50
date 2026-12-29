@@ -77,11 +77,9 @@ public:
     std::optional<Trigger> replayNext() noexcept {
         if (!gated()) return {};
         auto& bus=*state->image;
-        if (bus.bank!=4 || bus.f9bfSample || bus.nextF8Store || bus.expectedForward ||
-            bus.traceF8Write) return {};
-        for (unsigned i=1; i<=64 && steps()<65536; ++i) {
-            // Exclude MOVM/MOVBK. One instruction can transfer 256 bytes.
-            if (bus.read(state->processor.pc)==0x15) break;
+        if (!replayReady(bus)) return {};
+        for (unsigned i=1; i<=replayStepLimit && steps()<checkpointStepLimit; ++i) {
+            if (!replayInstruction(bus,state->processor)) break;
             const auto report=state->session.step(state->processor,bus);
             if (report.status!=Status::ran) break;
             ++state->completed;
@@ -97,7 +95,7 @@ public:
 
     // One instruction per call. The original 65536-step ceiling includes boot.
     std::optional<F8Step> step() {
-        if (!state || gated() || state->stopped || steps()>=65536) return {};
+        if (!state || gated() || state->stopped || steps()>=checkpointStepLimit) return {};
         const auto report=state->session.step(state->processor,*state->image);
         if (report.status!=Status::ran) state->stopped=true;
         else {

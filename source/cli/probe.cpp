@@ -1,3 +1,4 @@
+#include "discovery.hpp"
 #include "f9bf_survey.hpp"
 #include "f9bf_impact.hpp"
 #include "ae92_trace.hpp"
@@ -164,6 +165,13 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
+    if (argc>1 && std::string_view(argv[1])=="--find-cycle") {
+        if (argc!=2) return 2;
+        const auto boot=d50::experimental::findCycle(b);
+        if (!boot) return 1;
+        std::cout << "Cycle boot=" << *boot << '\n';
+        return 0;
+    }
     const bool sources=argc>1 && std::string_view(argv[1])=="--compare-ae92-sources";
     if (sources || (argc>1 && std::string_view(argv[1])=="--compare-ae92"))
         return argc==3 ? d50::experimental::compareAE92(b,argv[2],sources) : 2;
