@@ -165,11 +165,26 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
-    if (argc>1 && std::string_view(argv[1])=="--find-cycle") {
-        if (argc!=2) return 2;
-        const auto boot=d50::experimental::findCycle(b);
+    const bool findPair=argc>1 && std::string_view(argv[1])=="--find-pair";
+    if (findPair || (argc>1 && std::string_view(argv[1])=="--find-cycle")) {
+        using namespace d50::experimental;
+        unsigned width=0;
+        if (findPair) {
+            if (argc!=3 || !decimal(argv[2],width) || width<2 || width>PcmDecoder::words/2)
+                return 2;
+        } else if (argc!=2) return 2;
+        const auto boot=findCycle(b);
         if (!boot) return 1;
-        std::cout << "Cycle boot=" << *boot << '\n';
+        if (!findPair) {
+            std::cout << "Cycle boot=" << *boot << '\n';
+            return 0;
+        }
+        const auto first=firstWindowPair(b,{0,PcmDecoder::words},width);
+        if (!first) {
+            std::cout << "Windows unavailable\n";
+            return 1;
+        }
+        std::cout << "Pair boot=" << *boot << " first=" << *first << " length=" << width << '\n';
         return 0;
     }
     const bool sources=argc>1 && std::string_view(argv[1])=="--compare-ae92-sources";

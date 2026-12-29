@@ -743,6 +743,29 @@ class SequenceTests(unittest.TestCase):
         image[0x161] = 1
         self.assertEqual(self.discover(image, 1, flag), b'Cycle unavailable stores=127\n')
 
+    def test_find_pair_checks_every_offset(self):
+        image = self.route_image([0xc3], value=0)
+        flag = '--find-pair'
+        self.assertEqual(self.discover(image, 1, flag, '3'), b'Cycle unavailable stores=127\n')
+        image[0x164] = 1
+        for args in ([], ['1'], ['131073'], ['-2'], ['3x'], ['3', '4']):
+            self.assertEqual(self.discover(image, 2, flag, *args), b'')
+        self.assertEqual(self.discover(image, 1, flag, '2'), b'Windows unavailable\n')
+        # Last possible pair. Equal decoded windows, then vary only the final word.
+        image[-12:-10] = image[-6:-4] = bytes([0x7f, 0xff])
+        self.assertEqual(self.discover(image, 1, flag, '3'), b'Windows unavailable\n')
+        image[-2:] = bytes([0xff, 0xff])
+        self.assertEqual(self.discover(image, 0, flag, '3'), b'Pair boot=2 first=262138 length=3\n')
+        # An earlier, unaligned start wins. Check actual playback from this configuration.
+        pcm = 8192 + 65536
+        image[pcm+6:pcm+8] = image[pcm+10:pcm+12] = bytes([0xff, 0xff])
+        self.assertEqual(self.discover(image, 0, flag, '3'), b'Pair boot=2 first=1 length=3\n')
+        config = header(2, 1, 3, paired=True)
+        self.assertEqual(self.discover(config+image, 0, '--compare-audition'),
+                         b'Audition windows=2 stereo=matched triggers=5\n')
+        self.assertEqual(self.discover(image, 0, flag, '131072'),
+                         b'Pair boot=2 first=0 length=131072\n')
+
     def test_paired_window_comparison(self):
         image = self.route_image([0xc3], value=0)
         image[0x161] = image[0x163] = 1

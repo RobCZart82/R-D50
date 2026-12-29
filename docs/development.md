@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Find adjacent PCM windows for a guarded cycle
+
+Add `--find-pair WIDTH` to scan all possible IC30 starts in linear time with constant storage. Checkpoint loading uses the same decoded sample test over the selected range. Both discovery commands omit local artwork paths. The original probe rejected the new flag. The synthetic regression now checks the last valid pair, an unaligned earlier pair, duplicate windows, width limits and a five-trigger audition.
+
+All 768 binary-pattern comparisons against exhaustive search passed along with 17 C++ suites, 36 Python tests, 71 probe cases and 30 Linux VST3 host combinations. ASan and UBSan passed on voice, checkpoint, probe and Checkpoint host tests with leak checks off. A match establishes only software eligibility. Next verify candidates from a private archive before offering to save them.
+
 ## 2026-12-29 — Locate a changing four-store cycle in one reset pass
 
 Add an offline `--find-cycle` probe for the experimental flat bank 4 path. Search at most 127 accepted AE92 stores and 65536 instructions. The earliest valid boot prefix leaves four consecutive bounded writes with at least two distinct payloads. Share the replay guards with Checkpoint. A slow interval may remain in boot. Print only counts.

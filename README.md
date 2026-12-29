@@ -90,6 +90,15 @@ Every transfer has the same 64-instruction bound and the entire cycle including 
 
 This optional software experiment makes a change in CPU output audible. It does not identify a D-50 waveform register. The user chooses two adjacent IC30 windows. The first accepted post-boot F800 write establishes a reference. A matching byte selects A and any other byte selects B. Every effective Note On executes the next transfer in the four-store cycle. The byte never addresses PCM directly. MIDI still sets pitch and velocity outside the CPU.
 
+To search before preparing an input, rebuild the probe and run either read-only command.
+
+```sh
+python3 tools/check.py /path/to/d50.zip --find-cycle
+python3 tools/check.py /path/to/d50.zip --find-pair 8192
+```
+
+The first command reports the earliest boot count followed by four bounded writes with a change. The second also scans every IC30 word offset for two distinct, internally varying adjacent windows of the given width (2–131072 words each). Pass the reported `boot`, `first` and `length` numbers in that order to the preparation command below. Exit 1 means no eligible cycle or no suitable pair at that width. The search uses the experimental bank 4 reset path with flat RAM, zero extra polls, at most 65536 instructions and 127 guarded writes. It cannot identify waveform boundaries or guarantee audible volume.
+
 With the current probe and Checkpoint bundle, close REAPER and try the following from the repository root. The example uses arbitrary ranges.
 
 ```sh

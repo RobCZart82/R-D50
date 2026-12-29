@@ -141,21 +141,8 @@ private:
         auto image=std::make_unique<Bus>();
         if (!read(image->internal) || !read(image->firmware) || !read(image->pcm) ||
             input.peek()!=std::istream::traits_type::eof() || input.bad()) return false;
-        if (paired) {
-            // Require distinct, nonconstant windows before entering the audio thread.
-            const auto width=region.end-first;
-            PcmDecoder decoder;
-            const auto a=decoder.read(*image,first), b=decoder.read(*image,region.end);
-            bool variedA=false, variedB=false, different=false;
-            for (std::size_t n=0; n<width; ++n) {
-                const auto x=decoder.read(*image,first+n), y=decoder.read(*image,region.end+n);
-                variedA |= x!=a;
-                variedB |= y!=b;
-                different |= x!=y;
-                if (variedA && variedB && different) break;
-            }
-            if (!variedA || !variedB || !different) return false;
-        }
+        if (paired && !firstWindowPair(*image,{first,region.end+number(4)},number(4)))
+            return false;
         const auto options=prepareCheckpoint(*image,header[0]+extraStores,0);
         auto session=F8Session::create(*image,options);
         if (!session) return false;
