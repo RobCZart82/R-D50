@@ -717,6 +717,25 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(self.discover(image, 2, flag, '127'), b'')
         self.assertEqual(self.discover(image+b'x', 2, flag), b'')
 
+    def test_la32_bus_observation(self):
+        image = self.boundary_image(127)
+        plain = self.discover(image, 0, '--ae92-boundary')
+        report = self.discover(image, 0, '--la32-bus')
+        self.assertEqual(b''.join(line for line in report.splitlines(True)
+                                  if not line.startswith(b'LA32 ')), plain)
+        self.assertEqual(report.count(b' low=132 high=2 control=0 denied=1 ae92=127'), 4)
+        self.assertEqual(report.count(b' low=131 high=2 control=0 denied=1 ae92=126'), 4)
+        self.assertEqual(report.count(b' status=3 '), 4)
+        self.assertEqual(report.count(b' status=4 '), 4)
+        self.assertNotIn(b'value=', report)
+        # A denied odd-address store must not count as a high-byte write.
+        pos = 8192 + 0xae98
+        image[pos:pos+4] = bytes([9, 0xf1, 1, 0xf8])
+        report = self.discover(image, 0, '--la32-bus')
+        self.assertEqual(report.count(b' high=2 control=0 denied=1 ae92=127'), 4)
+        self.assertEqual(report.count(b'write=f801'), 4)
+        self.assertEqual(self.discover(image, 2, '--la32-bus', '1'), b'')
+
     def test_boundary_control_flow(self):
         flag = '--ae92-boundary'
         out = self.discover(self.boundary_image(127), 0, flag)

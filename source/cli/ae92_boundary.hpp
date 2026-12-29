@@ -7,6 +7,21 @@
 #include <vector>
 
 namespace d50::experimental {
+// Hypothesis only: a contiguous, byte-addressed LA32 at F800. The observer
+// never sees a payload and cannot return status or permit a bus transaction.
+struct La32AccessCounts final : Cpu::IoObserver {
+    unsigned statusReads=0, low=0, high=0, control=0, denied=0;
+
+    void access(Word address, bool write, bool accepted) override {
+        if (address<0xf800 || address>=0xfa00) return;
+        if (!accepted) ++denied;
+        else if (address>=0xf9c0) ++control;
+        else if (!write) ++statusReads;
+        else if (address&1) ++high;
+        else ++low;
+    }
+};
+
 // Record the pre-instruction location even if the decoder advances on failure.
 // Payloads are compared in memory only, including a zero-valued attempted write.
 struct BoundaryRun {
@@ -28,7 +43,7 @@ struct BoundaryRun {
     // Include the faulting PC. The two paths together fit the global step budget.
     std::vector<Word> after126, after127;
 
-    bool run(const Bus& initial, unsigned mirror, unsigned polls, unsigned limit) {
+    bool run(const Bus& initial, unsigned mirror, unsigned polls, unsigned limit, bool observe) {
         auto bus=std::make_unique<Bus>(initial);
         if (mirror)
             std::copy_n(bus->firmware.begin(),bus->internal.size(),bus->internal.begin());
@@ -36,6 +51,8 @@ struct BoundaryRun {
         auto session=F8Session::create(*bus,options);
         if (!session) return false;
         Cpu cpu(*bus);
+        La32AccessCounts counts;
+        if (observe) cpu.observer=&counts;
         while (steps<checkpointStepLimit) {
             pc=cpu.pc;
             sp=cpu.sp;
@@ -66,6 +83,11 @@ struct BoundaryRun {
                       stop==Status::unsupported ? "unsupported" : "stack");
         if (address) std::cout << (attempted ? " write=" : " read=") << std::setw(4) << *address;
         std::cout << std::dec << '\n';
+        if (observe)
+            std::cout << "LA32 mirror=" << mirror << " polls=" << polls << " limit=" << limit
+                      << " status=" << counts.statusReads << " low=" << counts.low
+                      << " high=" << counts.high << " control=" << counts.control
+                      << " denied=" << counts.denied << " ae92=" << writes << '\n';
         return true;
     }
 
@@ -94,12 +116,13 @@ struct BoundaryRun {
     }
 };
 
-inline int compareBoundary(const Bus& initial) {
+inline int compareBoundary(const Bus& initial, bool observe) {
     bool all=true;
     for (unsigned mirror : {0u,1u}) {
         for (unsigned polls : {0u,1u}) {
             BoundaryRun baseline, trial;
-            if (!baseline.run(initial,mirror,polls,126) || !trial.run(initial,mirror,polls,127))
+            if (!baseline.run(initial,mirror,polls,126,observe) ||
+                !trial.run(initial,mirror,polls,127,observe))
                 return 2;
             const bool matched=baseline.matches(trial);
             std::cout << "Boundary mirror=" << mirror << " polls=" << polls

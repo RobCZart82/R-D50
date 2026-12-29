@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Count hypothetical LA32 accesses without driving the CPU
+
+Add an opt-in observer for both AE92 limits. Count accepted low and high writes, status reads, control accesses and denied attempts separately. Keep the CPU, default probe and playback unchanged. The new synthetic test originally rejected the option. It now reproduces the original boundary output verbatim after removing the extra summaries and excludes a denied F801 write from the high-byte count.
+
+The external Gearmulator LA32 tests passed locally at the revision in the source index. A separate synthetic experiment confirmed that 127 low writes alone left a ramp unchanged. The next high write committed the most recent low value. This tests that model only. Next make the comparison reproducible and expose the observer for private inputs.
+
 ## 2026-12-29 — Measure the boundary from an installed Checkpoint
 
 Add a standalone `--ae92-boundary` option to the read-only installed checker and omit artwork paths for the equivalent ZIP probe. Validate chip identities before building and pass only the raw snapshot through stdin. Keep the existing playback checks separate. The new test initially failed because the checker did not accept arguments. It now covers a saved 127-store target, unchanged input, invalid chip data and error propagation.
