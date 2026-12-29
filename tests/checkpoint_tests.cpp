@@ -109,6 +109,21 @@ int main() {
     CHECK(load(data) && synth.prepare(48000));
     const Note start{1,1,69,4,1};
     float l[8]{},r[8]{};
+    // The preflight does not start audio. Only a Note On replays the CPU.
+    CHECK(load(gated) && synth.prepare(48000));
+    CHECK(synth.process(l,r,8,nullptr,0) && !synth.triggerSteps());
+    for (int i=0; i<8; ++i) CHECK(l[i]==0 && r[i]==0);
+    const Note triggers[]={start,{4,1,69,5,0.5f},{5,1,69,5,0}};
+    CHECK(synth.process(l,r,4,triggers,1) && synth.triggerSteps()==4);
+    CHECK(l[0]==0 && l[1]==0.0625f && r[2]==-0.0625f && r[3]==0);
+    synth.reset();
+    CHECK(!synth.triggerSteps());
+    CHECK(synth.process(l,r,8,triggers,3));
+    CHECK(l[1]==0.0625f && r[4]==0.03125f && l[5]==0 && !synth.triggerSteps());
+    CHECK(!load(broken) && !synth.prepare(48000));
+    CHECK(load(data) && synth.prepare(48000));
+    CHECK(synth.process(l,r,2,&start,1) && l[1]==0.0625f && !synth.triggerSteps());
+    synth.reset();
     CHECK(synth.process(l,r,2,&start,1) && l[0]==0 && l[1]==0.0625f);
     CHECK(synth.process(l,r,2,nullptr,0) && r[0]==-0.0625f && l[1]==0);
     CHECK(synth.prepare(96000));

@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Require the next accepted AE92 write on each experimental Note On
+
+Checkpoint now recognizes the optional playback format. A Note On replays the bounded continuation before starting the selected PCM region at the event frame. No note means no replay. Note Off, reset and direct audition retain their original semantics. The firmware does not receive pitch or velocity, and the payload has no assigned wave meaning. This tests an artificial trigger condition only.
+
+The new instrument and launcher regressions failed on the previous code. The C++ test now covers silence, exact onset, retrigger, stop and fallback to ordinary input. Five checkpoint probe cases and five Python preparation tests passed. The new `--next-store` option requires successful in-memory verification before replacing any private input. Next test actual VST3 loading and playback with both formats.
+
 ## 2026-12-29 — Replay one bounded firmware continuation from a frozen checkpoint
 
 Added an opt-in RD50GAT1 playback input. Reserve one additional AE92 store and verify it at load time. Each replay copies CPU and session state and restores bank 4 work RAM after execution. Stop at the next guarded F800 write, a fault, 64 instructions or the remaining reset budget, whichever comes first. Exclude MOVM and MOVBK to avoid hidden block transfers. The limit is a software budget, without a hardware timing interpretation.

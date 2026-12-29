@@ -582,6 +582,24 @@ class SequenceTests(unittest.TestCase):
         image[pos+4:pos+6] = bytes([0x14, 0xfe])
         self.assertEqual(run(1, '65536').count(b'stop=limit'), 2)
 
+    def test_checkpoint_note_gate(self):
+        image = self.route_image()
+        image[-2:] = bytes([0x7f, 0xff])
+        config = b'RD50GAT1' + header(1, 262142, 2)[8:]
+
+        def audition():
+            return subprocess.run([PROBE, '--check-audition'], input=config+image,
+                                  capture_output=True, timeout=10)
+        good = audition()
+        self.assertEqual(good.returncode, 0)
+        self.assertEqual(good.stdout, b'Checkpoint stereo=varying next-store=accepted\n')
+        self.assertEqual(good.stderr, b'')
+        # Keep the first store intact but block the second transfer.
+        image[8192+0xae96:8192+0xae9a] = bytes([9, 0xf0, 0xbf, 0xf9])
+        blocked = audition()
+        self.assertEqual(blocked.returncode, 1)
+        self.assertEqual(blocked.stdout, b'Checkpoint load failed\n')
+
     def test_checkpoint_preflight(self):
         image = self.poll_image([0x2c, 0x92, 0xae])
         pos = 8192 + 0xae92
