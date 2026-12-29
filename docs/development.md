@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Route changing guarded writes to two local PCM windows
+
+Add an isolated RD50AB01 experiment. The first of four post-boot F800 payloads selects window A. A matching payload selects A again and a different payload selects adjacent window B. Only the comparison controls routing. The payload cannot address memory. Reject an out-of-range pair, constant or duplicate windows and a four-write cycle without any change. This software mapping carries no claim about hardware register semantics.
+
+The original loader rejected the new input. The C++ regression now distinguishes ABBB and ABAB output on identical notes using two different synthetic programs, including a zero reference, repeated triggers in a block and cycle wrap. Next check every rendered frame against a separate CPU run.
+
 ## 2026-12-29 — Check every transfer in an installed four-store cycle
 
 Run the selected F9BF trial and the AE92 bit-flow check for each store in the playback cycle. Label results with their absolute indices. A failed transfer remains visible alongside later transfers and the independent audio result. The previous two formats retain their single-target reports.

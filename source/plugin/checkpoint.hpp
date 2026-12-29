@@ -6,7 +6,7 @@
 
 namespace d50::experimental {
 // Local audition only. Firmware must reach the requested store before
-// playback is enabled. No note or wave selection is inferred from its byte.
+// playback is enabled. A/B routing is an opt-in software experiment.
 class CheckpointInstrument {
     using Note=diagnostic::Note;
     CheckpointExecution execution;
@@ -77,16 +77,16 @@ public:
             while (next<count && notes[next].frame==pos) {
                 const auto& n=notes[next++];
                 if (n.velocity>0) {
-                    // The gate checks a real executed store, without
-                    // interpreting the byte as a wave or note number.
+                    auto region=execution.selection();
                     if (execution.gated()) {
                         const auto trigger=execution.replayNext();
                         if (!trigger) { reset(); return false; }
+                        region=execution.windowFor(trigger->payload);
                         replaySteps=trigger->instructions;
                         ++replays;
                         instructions+=replaySteps;
                     }
-                    if (!voice.start(execution.selection(),rates[n.pitch])) return false;
+                    if (!voice.start(region,rates[n.pitch])) return false;
                     active=n;
                 } else if (active && active->matches(n)) releaseNote();
             }

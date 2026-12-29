@@ -139,6 +139,40 @@ int main() {
     CHECK(load(data) && synth.prepare(48000));
     const Note start{1,1,69,4,1};
     float l[8]{},r[8]{};
+    // A/B is an artificial test mapping. Identical notes get different
+    // audio only when the guarded CPU writes change.
+    auto ab=sequence;
+    ab.replace(0,8,"RD50AB01");
+    ab[9]=char(252);
+    ab.replace(ab.size()-8,8,"\x7f\xff\xff\xff\xff\xff\x7f\xff",8);
+    std::istringstream abOffline(ab);
+    CHECK(!execution.load(abOffline));
+    CHECK(load(ab) && synth.prepare(48000));
+    for (unsigned index=0; index<5; ++index) {
+        CHECK(synth.process(l,r,4,&start,1));
+        const float expected=index%4 ? -0.0625f : 0.0625f;
+        CHECK(l[0]==0 && l[1]==expected && r[2]==-expected && l[3]==0);
+    }
+    // A synthetic indexed table returns A, B, A, B instead of A, B, B, B.
+    const Byte indexed[]={0x2c,0x9c,0xae,0,0,0,0x0a,0x30,0x60,1,0xc3,0x2c,0x92,0xae};
+    ab.replace(base+0xae96,sizeof indexed,reinterpret_cast<const char*>(indexed),sizeof indexed);
+    ab[15+0x161]=ab[15+0x163]=1;
+    CHECK(load(ab) && synth.prepare(48000));
+    const Note two[]={start,{3,1,69,5,1}};
+    CHECK(synth.process(l,r,6,two,2) && l[1]==0.0625f && l[3]==-0.0625f);
+    CHECK(synth.process(l,r,6,two,2) && l[1]==0.0625f && l[3]==-0.0625f);
+    auto invalid=ab;
+    invalid[9]=char(253);
+    CHECK(!load(invalid));
+    invalid=ab;
+    invalid[15+0x161]=invalid[15+0x163]=0;
+    CHECK(!load(invalid));
+    invalid=ab;
+    invalid.replace(invalid.size()-4,4,ab.substr(ab.size()-8,4));
+    CHECK(!load(invalid));
+    invalid=ab;
+    invalid.replace(invalid.size()-4,4,4,'a');
+    CHECK(!load(invalid) && !synth.prepare(48000));
     // A Note Off stops audio without rewinding the CPU. Only a transport
     // reset, re-prepare or a complete cycle returns to the first transfer.
     shortRun[base+0xae38+12]=4;
