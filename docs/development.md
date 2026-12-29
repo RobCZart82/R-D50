@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Compare the guarded AE92 boundary from independent resets
+
+Run `--ae92-boundary` with limits of 126 and 127 under each reset mapping and poll count in experimental bank 4. Compare the first 126 payloads, instruction positions and stack pointers within each pair. Require the exact denied write at AE92 to become the next accepted transfer. Print counts, PC, SP and fault locations without payloads. Keep the 65536-instruction ceiling.
+
+Both new cases failed against the earlier probe. All 73 synthetic probe cases now pass, including zero data, an early read, truncated input, a divergent mirror and an instruction limit. The synthetic 127-store loop stopped on a read at AE98 with SP 0000 after 520 or 522 instructions. No private 2.22 measurement was made. Next compare the paths after the two stores.
+
 ## 2026-12-29 — Recover the December 27 Apple Silicon reset observations
 
 The [archive index](../archive/README.md) links the original D50Lab sources and AE92 counter. The following numbers come from the earlier local 2.22 log. They describe different decoder revisions under both experimental bank 4 reset mappings with zero or one extra poll. The original entries did not record SP. No private input was rerun during recovery.

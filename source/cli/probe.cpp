@@ -1,3 +1,4 @@
+#include "ae92_boundary.hpp"
 #include "discovery.hpp"
 #include "f9bf_survey.hpp"
 #include "f9bf_impact.hpp"
@@ -165,6 +166,8 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
+    if (argc>1 && std::string_view(argv[1])=="--ae92-boundary")
+        return argc==2 ? d50::experimental::compareBoundary(b) : 2;
     const bool findPair=argc>1 && std::string_view(argv[1])=="--find-pair";
     if (findPair || (argc>1 && std::string_view(argv[1])=="--find-cycle")) {
         using namespace d50::experimental;
