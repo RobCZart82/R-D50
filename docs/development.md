@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Advance the experimental CPU through four consecutive Note Ons
+
+Add the opt-in RD50SEQ1 checkpoint. A cycle retains CPU registers, session permissions and work RAM between four guarded AE92 writes. Rewind on the fourth write, explicit reset or preparation. A Note Off stops the voice without rewinding the CPU. Validate all four transfers before accepting the input, with at most 64 instructions each and 65536 including boot. The four-event cycle is a software experiment only. Existing direct and single-store playback keep their behavior.
+
+New C++ tests initially failed to compile and now pass. They check a work-RAM counter and register across two wraps, different per-note instruction lengths, explicit reset, a missing fourth store and the 123 versus 124 boot-store limit. Next exercise the sequence in the probe and VST3 host.
+
 ## 2026-12-29 — Restore the control load in affected F9BF trials
 
 Repeat each aligned trial where both the selected load and the F800 output changed. Keep the trial poll and restore only the accumulator after the final paired AE9C load. Count recovered outputs separately from repeats that changed path. Include this offline check in the installed-input report without changing playback or the default bus.
