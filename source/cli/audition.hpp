@@ -5,6 +5,41 @@
 #include <string>
 
 namespace d50::experimental {
+// One direct block versus an unevenly partitioned gated performance. Place
+// the retrigger and release on boundaries and the first Note On inside a block.
+template<class Sample>
+bool compareTimeline(CheckpointInstrument& direct, CheckpointInstrument& gated, int rate) {
+    constexpr int frames=386;
+    constexpr diagnostic::Note notes[]={{11,0,69,1,1}, {139,0,57,2,0.5f},
+                                        {180,0,69,1,0}, {258,0,57,2,0}};
+    std::array<Sample,frames> left{},right{},otherLeft{},otherRight{};
+    if (!direct.prepare(rate) || !gated.prepare(rate) ||
+        !direct.process(left.data(),right.data(),frames,notes,4) || direct.triggerSteps())
+        return false;
+    int start=0;
+    unsigned next=0;
+    for (int end : {7,43,139,140,207,258,frames}) {
+        diagnostic::Note local[4];
+        unsigned count=0;
+        while (next<4 && notes[next].frame<end) {
+            local[count]=notes[next++];
+            local[count++].frame-=start;
+        }
+        if (!gated.process(otherLeft.data()+start,otherRight.data()+start,end-start,local,count))
+            return false;
+        const bool held=end>11 && end<=258;
+        if (bool(gated.triggerSteps())!=held || bool(gated.activeNote())!=held) return false;
+        if (held && gated.activeNote()->id!=(end<=139 ? 1 : 2)) return false;
+        start=end;
+    }
+    for (int i=0; i<frames; ++i) {
+        if (!std::isfinite(left[i]) || left[i]!=right[i] ||
+            left[i]!=otherLeft[i] || right[i]!=otherRight[i]) return false;
+        if ((i<11 || i>=258) && left[i]!=0) return false;
+    }
+    return true;
+}
+
 // Use the same input parser and renderer as the optional instrument.
 // At 48 kHz, note 69 consumes exactly one word per frame.
 inline int checkAudition(bool compare) {
@@ -66,8 +101,16 @@ inline int checkAudition(bool compare) {
             std::cout << "Audition constant\n";
             return 1;
         }
+        const auto replay=instrument.triggerSteps();
+        for (int rate : {44100,48000,96000}) {
+            if (!compareTimeline<float>(direct,instrument,rate) ||
+                !compareTimeline<double>(direct,instrument,rate)) {
+                std::cout << "Audition timeline mismatch\n";
+                return 1;
+            }
+        }
         std::cout << "Audition words=" << instrument.wordCount()
-                  << " replay=" << instrument.triggerSteps() << " stereo=matched\n";
+                  << " replay=" << replay << " stereo=matched timelines=6\n";
         return 0;
     }
     std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant");

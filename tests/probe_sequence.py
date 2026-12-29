@@ -597,7 +597,7 @@ class SequenceTests(unittest.TestCase):
         plain = header(1, 0, 262144)
         gated = b'RD50GAT1'+plain[8:]
         for config in (plain, gated):
-            self.assertEqual(run(config, 0), b'Audition words=262144 replay=4 stereo=matched\n')
+            self.assertEqual(run(config, 0), b'Audition words=262144 replay=4 stereo=matched timelines=6\n')
         self.assertEqual(run(header(1, 0, 128), 1), b'Audition constant\n')
         self.assertEqual(run(b'INVALID!'+plain[8:], 2), b'')
         self.assertEqual(run(plain[:-1], 2), b'')
@@ -605,6 +605,16 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(run(header(127, 0, 2), 1), b'Audition gate unavailable\n')
         image[8192+0xae96:8192+0xae98] = bytes(UNSUPPORTED)
         self.assertEqual(run(plain, 1), b'Audition gate unavailable\n')
+
+    def test_compare_audition_split_retrigger(self):
+        image = self.route_image()
+        image[-512:] = bytes([0x7f, 0xff, 0xff, 0xff])*128
+        config = header(1, 261888, 256)
+        p = subprocess.run([PROBE, '--compare-audition'], input=config+image,
+                           capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(p.stderr, b'')
+        self.assertEqual(p.stdout, b'Audition words=256 replay=4 stereo=matched timelines=6\n')
 
     def test_checkpoint_note_gate(self):
         image = self.route_image()

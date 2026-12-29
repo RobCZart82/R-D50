@@ -74,6 +74,18 @@ Each effective Note On replays the same frozen CPU and session state up to the *
 
 This is a test of the playback path. The note triggers execution, but its pitch and velocity never enter firmware. The store payload does not select a waveform. Expect the same audio as direct audition for a successful replay. Use the same MIDI sequence and PCM selection to compare them.
 
+### Compare the two playback modes without replacing your input
+
+Rebuild the probe and pass either format over standard input. The comparison changes the format tag only in memory. It never writes to the original file and prints no sample values.
+
+```sh
+build/probe --compare-audition < "$HOME/Library/Application Support/R-D50/checkpoint.bin"
+```
+
+The probe compares every stereo frame of the selected range on note 69 at 48 kHz. It then compares a single direct block with seven uneven gated blocks at 44.1, 48 and 96 kHz in float and double precision. This includes a delayed onset, a retrigger at a lower pitch, an obsolete note-off and a matching release.
+
+A successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6`. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
+
 ### Continue from a private checkpoint offline
 
 Rebuild the probe and use the private input prepared above. Each invocation boots once to the configured AE92 store and continues the same CPU and bus in memory. It does not change the file or the VST3.

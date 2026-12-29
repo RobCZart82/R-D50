@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Compare MIDI boundaries across uneven render blocks
+
+Compare one direct block against seven gated blocks with delayed onset, a different pitch and velocity on the boundary, a stale note-off and a matching release. Check silence outside the held interval, note identity, replay activity and exact stereo equality at three rates in float and double precision. This is an offline instrument comparison and makes no timing claim about the original hardware.
+
+The split-block regression failed before implementation. All 17 C++ suites, 29 Python tests, 60 probe cases and 18 Linux host combinations passed. The checkpoint tests, both Checkpoint host modes and the probe passed ASan and UBSan with leak checks off. A real 2.22 input and a native REAPER session remain unverified.
+
 ## 2026-12-29 — Compare full direct and gated PCM playback offline
 
 Added `--compare-audition` for one ordinary or gated packed input. Derive both playback modes in memory by changing only the format tag. Check every stereo pair at 48 kHz on note 69, require a replay only in the gated instance and verify silence after the last word. Leave the file unchanged.
