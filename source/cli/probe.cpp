@@ -1,3 +1,4 @@
+#include "f9bf_survey.hpp"
 #include "f9bf_impact.hpp"
 #include "ae92_trace.hpp"
 #include "ae92_route.hpp"
@@ -193,6 +194,10 @@ int main(int argc, char** argv) {
     const bool sources=argc>1 && std::string_view(argv[1])=="--compare-ae92-sources";
     if (sources || (argc>1 && std::string_view(argv[1])=="--compare-ae92"))
         return argc==3 ? d50::experimental::compareAE92(b,argv[2],sources) : 2;
+    if (argc>1 && std::string_view(argv[1])=="--survey-f9bf") {
+        if (argc!=2) return 2;
+        return d50::experimental::surveyPoll(b);
+    }
     if (argc>1 && std::string_view(argv[1])=="--f9bf-impact") {
         unsigned target=0;
         if (argc!=3 || !d50::experimental::decimal(argv[2],target)) return 2;

@@ -59,8 +59,14 @@ def panel_marks(directory):
             pass
         yield name, root / 'assets/defaults/d50' / filename
 
-if __name__=='__main__':
-    data=load(sys.argv[1])
-    print('IC25 + IC22 v2.22 + IC30 OK:',len(data),'bytes',flush=True)
-    print('Selected SVGs:',dict(panel_marks(root/'artwork/d50')),flush=True)
-    raise SystemExit(subprocess.run([root/'build'/'probe',*sys.argv[2:]],input=data).returncode)
+
+def main(args):
+    data = load(args[0])
+    print('IC25 + IC22 v2.22 + IC30 OK:', len(data), 'bytes', flush=True)
+    if args[1:2] != ['--survey-f9bf']:
+        print('Selected SVGs:', dict(panel_marks(root/'artwork/d50')), flush=True)
+    return subprocess.run([root/'build'/'probe', *args[1:]], input=data).returncode
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

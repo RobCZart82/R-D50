@@ -242,6 +242,22 @@ The optional experiment repeats the control run and then flips one bit of the em
 
 With `--test-flow`, exit 0 also requires a reproducible control, equal original load and store bytes and eight preserved changes. This tests one value and its eight immediate variants. It cannot identify the device or prove a MIDI-to-voice mapping. The experiment is confined to the CLI.
 
+### Survey a private 2.22 archive without choosing a write count
+
+From the repository root, rebuild the probe and pass the ZIP directly to the local checker. No PCM range, installation or saved checkpoint is needed.
+
+```sh
+cmake -S . -B build
+cmake --build build --target probe
+python3 tools/check.py /path/to/d50.zip --survey-f9bf
+```
+
+1. The internal reset with flat RAM, bank 4 and no extra polls runs to the first stop, 127 AE92 writes or 65536 completed instructions. The survey prints PC and SP before a fault, or at the limit. A blocked access includes its direction and logical address.
+2. With at least two writes, compare the entire observed prefix across the four reset and poll paths. A missing pair after the first store or a disagreement ends the survey.
+3. Run the seven F9BF trials on the internal path. If they stay aligned, test bit flow on the zero control at the earliest affected store after the first. When `later=0`, use the last store as a control.
+
+Exit 0 means the observed prefix passed comparison and the selected load passed the eight bit-flow trials. A later fault can still bound that prefix. Check `later` separately. A pass alone establishes neither a poll effect nor firmware-controlled audio. Exit 1 indicates insufficient writes or a failed comparison. Exit 2 indicates invalid arguments or probe input. The probe prints no payload bytes. The Python launcher omits local SVG paths for this survey.
+
 ### Test whether the final F9BF poll affects later writes
 
 ```sh
