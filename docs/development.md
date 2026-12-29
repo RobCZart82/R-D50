@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Replay one bounded firmware continuation from a frozen checkpoint
+
+Added an opt-in RD50GAT1 playback input. Reserve one additional AE92 store and verify it at load time. Each replay copies CPU and session state and restores bank 4 work RAM after execution. Stop at the next guarded F800 write, a fault, 64 instructions or the remaining reset budget, whichever comes first. Exclude MOVM and MOVBK to avoid hidden block transfers. The limit is a software budget, without a hardware timing interpretation.
+
+The new C++ regression failed to compile before the implementation and now passes. It covers repeated writes to work RAM, a zero payload, the 64 versus 65 instruction boundary, a blocked read, a wrong store site and rejection by the offline continuation loader. Next connect replay to a note without changing the existing direct audition mode.
+
 ## 2026-12-29 — Keep local artwork paths out of the survey report
 
 The Python launcher skips artwork discovery for the survey while retaining ZIP verification, the probe exit code and the usual artwork report for other modes. A mocked launcher test checks these boundaries without a ROM. All 28 Python unit tests passed.

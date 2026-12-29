@@ -15,6 +15,7 @@ class CheckpointExecution {
         PcmRegion region;
         unsigned completed=0, stores=0;
         bool stopped=false;
+        std::unique_ptr<decltype(Bus::work)> frozenWork;
 
         State(std::unique_ptr<Bus> bus, const F8Session& initial, PcmRegion selection)
             : image(std::move(bus)), processor(*image), session(initial), region(selection) {}
@@ -30,9 +31,43 @@ public:
     unsigned steps() const { return state ? state->completed : 0; }
     unsigned writes() const { return state ? state->stores : 0; }
 
+    struct Trigger {
+        unsigned instructions;
+        Byte payload;
+    };
+
+    bool gated() const noexcept { return state && state->frozenWork; }
+
+    // Only the experimental playback format reserves this one extra store.
+    // Copy the CPU and session, restore work RAM, and leave boot untouched.
+    std::optional<Trigger> replayNext() noexcept {
+        if (!gated()) return {};
+        auto& bus=*state->image;
+        // After AE92 in bank 4, tones are read-only and no sample, sequence
+        // or initialisation sink is armed. Work RAM is the only writable
+        // external memory. The session clears its temporary sink each step.
+        if (bus.bank!=4 || bus.f9bfSample || bus.nextF8Store || bus.expectedForward ||
+            bus.traceF8Write) return {};
+        auto cpu=state->processor;
+        auto session=state->session;
+        std::optional<Trigger> trigger;
+        for (unsigned i=1; i<=64 && steps()+i<=65536; ++i) {
+            // Exclude MOVM/MOVBK. One instruction can transfer 256 bytes.
+            if (bus.read(cpu.pc)==0x15) break;
+            const auto report=session.step(cpu,bus);
+            if (report.status!=Status::ran) break;
+            if (report.transfer==F8Step::Transfer::ae92 && report.forwarded) {
+                trigger=Trigger{i,*report.forwarded};
+                break;
+            }
+        }
+        bus.work=*state->frozenWork;
+        return trigger;
+    }
+
     // One instruction per call. The original 65536-step ceiling includes boot.
     std::optional<F8Step> step() {
-        if (!state || state->stopped || steps()>=65536) return {};
+        if (!state || gated() || state->stopped || steps()>=65536) return {};
         const auto report=state->session.step(state->processor,*state->image);
         if (report.status!=Status::ran) state->stopped=true;
         else {
@@ -45,14 +80,26 @@ public:
     // Reserve any additional AE92 stores up front, in the same session.
     // The packed target still determines where boot pauses.
     bool load(std::istream& input, unsigned extraStores=0) {
+        return loadInput(input,extraStores,false);
+    }
+
+    bool loadPlayback(std::istream& input) {
+        return loadInput(input,0,true);
+    }
+
+private:
+    bool loadInput(std::istream& input, unsigned extraStores, bool playback) {
         state.reset();
         auto read=[&](auto& bytes) {
             return bool(input.read(reinterpret_cast<char*>(bytes.data()),bytes.size()));
         };
         Memory<8> magic{};
         Memory<7> header{};
-        if (!read(magic) || magic!=Memory<8>{'R','D','5','0','P','C','M','1'} ||
-            !read(header) || !header[0] || header[0]>127 ||
+        if (!read(magic)) return false;
+        const bool gate=playback && magic==Memory<8>{'R','D','5','0','G','A','T','1'};
+        if (gate) extraStores=1;
+        else if (magic!=Memory<8>{'R','D','5','0','P','C','M','1'}) return false;
+        if (!read(header) || !header[0] || header[0]>127 ||
             extraStores>127u-header[0]) return false;
         auto number=[&](unsigned i)->unsigned {
             return header[i] | (header[i+1]<<8) | (header[i+2]<<16);
@@ -69,7 +116,11 @@ public:
         state=std::make_unique<State>(std::move(image),*session,region);
         while (const auto report=step()) {
             if (report->status!=Status::ran) break;
-            if (writes()==header[0]) return true;
+            if (writes()!=header[0]) continue;
+            if (!gate) return true;
+            state->frozenWork=std::make_unique<decltype(Bus::work)>(state->image->work);
+            if (replayNext()) return true;
+            break;
         }
         state.reset();
         return false;

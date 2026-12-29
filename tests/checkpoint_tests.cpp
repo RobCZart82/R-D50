@@ -64,6 +64,47 @@ int main() {
     std::istringstream endless(unreachable);
     CHECK(!execution.load(endless) && !execution.step() && !execution.bus());
 
+    // The opt-in format freezes boot. Only playback may request it.
+    auto gated=loop;
+    gated.replace(0,8,"RD50GAT1");
+    std::istringstream gateInput(gated);
+    CHECK(!execution.load(gateInput));
+    gateInput.clear();
+    gateInput.seekg(0);
+    CHECK(execution.loadPlayback(gateInput) && execution.gated());
+    CHECK(execution.steps()==14 && execution.writes()==1 && execution.cpu()->pc==0xae96);
+    CHECK(!execution.step());
+    for (int i=0; i<3; ++i) {
+        const auto trigger=execution.replayNext();
+        CHECK(trigger && trigger->instructions==4 && trigger->payload==0x71);
+        CHECK(execution.steps()==14 && execution.writes()==1);
+        CHECK(execution.cpu()->pc==0xae96 && execution.bus()->work[0x12]==0);
+    }
+    auto playback=[&](const std::string& bytes) {
+        std::istringstream file(bytes);
+        return execution.loadPlayback(file);
+    };
+    CHECK(playback(data) && !execution.gated() && !execution.replayNext());
+    auto broken=gated;
+    broken.replace(base+0xae96,4,"\x09\xf0\xbf\xf9",4);
+    CHECK(!playback(broken) && !execution.bus() && !execution.replayNext());
+    broken.replace(base+0xae96,4,"\x09\xf1\x00\xf8",4);
+    CHECK(!playback(broken));
+    broken=gated;
+    broken[8]=127;
+    CHECK(!playback(broken));
+    // DBNZ C takes N instructions. Include the branch and final store.
+    auto bounded=gated;
+    bounded.replace(base+0xae96,7,"\xba\x3d\x32\xfe\x2c\x92\xae",7);
+    CHECK(playback(bounded));
+    const auto zero=execution.replayNext();
+    CHECK(zero && zero->instructions==64 && zero->payload==0);
+    bounded[base+0xae97]=62;
+    CHECK(!playback(bounded) && !execution.gated());
+    // MOVM is never executed by the bounded replay, even with C=1.
+    bounded.replace(base+0xae96,10,"\x65\x00\xc0\xba\x01\x15\x00\x2c\x92\xae",10);
+    CHECK(!playback(bounded));
+
     CHECK(!synth.prepare(48000));
     CHECK(load(data) && synth.prepare(48000));
     const Note start{1,1,69,4,1};
