@@ -87,8 +87,11 @@ def run_probes(probe, tests):
 
 def main(argv=()):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--ae92-boundary', action='store_true',
-                        help='Only compare guarded 126/127-store resets across four paths')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--ae92-boundary', action='store_true',
+                       help='Only compare guarded 126/127-store resets across four paths')
+    modes.add_argument('--la32-bus', action='store_true',
+                       help='Also classify bus accesses assuming a linear LA32 at F800')
     args = parser.parse_args(argv)
     try:
         data = read_input()
@@ -103,6 +106,8 @@ def main(argv=()):
             subprocess.run(['/usr/bin/c++', '-std=c++17', '-O2', '-I', source / 'core',
                             source / 'cli/probe.cpp', '-o', probe],
                            check=True, capture_output=True, timeout=120)
+            if args.la32_bus:
+                return run_probes(probe, [('LA32 hypothesis', data[HEADER_SIZE:], '--la32-bus')])
             if args.ae92_boundary:
                 return run_probes(probe, [('AE92 boundary', data[HEADER_SIZE:], '--ae92-boundary')])
             return run_checks(probe, data)

@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Reproduce the low-byte experiment with an external LA32 model
+
+Add a standalone ROM-free test against an optional external checkout, separate from the plugin build. Expose `--la32-bus` through the installed and ZIP tools. Check that the installed observer receives only verified chip images and that neither command lists artwork paths.
+
+The standalone test passed with assertions enabled in a release build. All 17 C++ suites, 38 Python tests, 75 probe cases, sanitized probe cases and 30 Linux VST3 host combinations passed. No external code is bundled. Next compare the high-byte count before and after the 127th transfer with a private 2.22 input. Hardware mapping and native REAPER playback remain unverified.
+
 ## 2026-12-29 — Count hypothetical LA32 accesses without driving the CPU
 
 Add an opt-in observer for both AE92 limits. Count accepted low and high writes, status reads, control accesses and denied attempts separately. Keep the CPU, default probe and playback unchanged. The new synthetic test originally rejected the option. It now reproduces the original boundary output verbatim after removing the extra summaries and excludes a denied F801 write from the high-byte count.

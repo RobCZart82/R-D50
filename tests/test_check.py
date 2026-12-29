@@ -53,6 +53,7 @@ class InputTests(unittest.TestCase):
             self.assertEqual(output.getvalue(), 'IC25 + IC22 v2.22 + IC30 OK: 9 bytes\n')
             run.assert_called_once_with([check.root/'build'/'probe', '--survey-f9bf'], input=b'synthetic')
             with redirect_stdout(output):
+                check.main(['private.zip', '--la32-bus'])
                 check.main(['private.zip', '--ae92-boundary'])
                 check.main(['private.zip', '--find-cycle'])
                 check.main(['private.zip', '--find-pair', '8192'])

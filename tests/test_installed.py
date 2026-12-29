@@ -90,6 +90,14 @@ class InstalledTests(unittest.TestCase):
             self.assertEqual(installed.main(['--ae92-boundary']), 2)
             run.assert_not_called()
 
+    def test_optional_la32_observer(self):
+        self.dest.write_bytes(header(1, 0, 100) + self.payload)
+        with patch.object(subprocess, 'run') as run, redirect_stdout(StringIO()):
+            run.side_effect = [None, subprocess.CompletedProcess([], 0, b'LA32 summary\n', b'')]
+            self.assertEqual(installed.main(['--la32-bus']), 0)
+            self.assertEqual(run.call_args.args[0][1:], ['--la32-bus'])
+            self.assertEqual(run.call_args.kwargs['input'], self.payload)
+
     def test_failure_privacy(self):
         output = StringIO()
         with patch.object(subprocess, 'run') as run, redirect_stdout(output):
