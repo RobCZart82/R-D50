@@ -92,6 +92,9 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'org.rd50.checkpoint.vst3')
         for index in (0, 4):
             self.assertIn('-DRD50_CHECKPOINT', run.call_args_list[index].args[0])
-        for call in run.call_args_list[-3:]:
+        host_calls = [call for call in run.call_args_list if 'env' in call.kwargs]
+        self.assertEqual([call.args[0][-1] == '--reject' for call in host_calls],
+                         [True, True, False, True, False])
+        for call in host_calls:
             self.assertFalse(Path(call.kwargs['env']['HOME']).exists())
         self.assertFalse(list(bundle.rglob('*.bin')))

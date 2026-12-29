@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Exercise direct and gated playback in the VST3 host
+
+The smoke test now rejects a gated input with no second store, then adds a synthetic indexed load and guarded write and repeats the host matrix. This runs for local modules and signed macOS bundles, including the unpacked archives. The staging regression first failed against the three original host calls and now checks all five in isolated temporary homes.
+
+All 17 C++ suites, 29 Python tests, 58 probe cases and 18 Linux host combinations passed. ASan and UBSan passed for checkpoint tests, the probe and both Checkpoint playback modes with leak checks off. No local 2.22 ROM or native REAPER session was available. Next compare the two modes on the same private input before investigating note delivery and waveform selection.
+
 ## 2026-12-29 — Require the next accepted AE92 write on each experimental Note On
 
 Checkpoint now recognizes the optional playback format. A Note On replays the bounded continuation before starting the selected PCM region at the event frame. No note means no replay. Note Off, reset and direct audition retain their original semantics. The firmware does not receive pitch or velocity, and the payload has no assigned wave meaning. This tests an artificial trigger condition only.
