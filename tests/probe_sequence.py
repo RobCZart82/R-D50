@@ -597,7 +597,7 @@ class SequenceTests(unittest.TestCase):
         plain = header(1, 0, 262144)
         gated = b'RD50GAT1'+plain[8:]
         for config in (plain, gated):
-            self.assertEqual(run(config, 0), b'Audition words=262144 replay=4 stereo=matched timelines=6\n')
+            self.assertEqual(run(config, 0), b'Audition words=262144 replay=4 stereo=matched timelines=6 triggers=3\n')
         self.assertEqual(run(header(1, 0, 128), 1), b'Audition constant\n')
         self.assertEqual(run(b'INVALID!'+plain[8:], 2), b'')
         self.assertEqual(run(plain[:-1], 2), b'')
@@ -614,7 +614,19 @@ class SequenceTests(unittest.TestCase):
                            capture_output=True, timeout=10)
         self.assertEqual(p.returncode, 0)
         self.assertEqual(p.stderr, b'')
-        self.assertEqual(p.stdout, b'Audition words=256 replay=4 stereo=matched timelines=6\n')
+        self.assertEqual(p.stdout, b'Audition words=256 replay=4 stereo=matched timelines=6 triggers=3\n')
+
+    def test_compare_audition_maximum_replay(self):
+        image = self.route_image()
+        # A 64-instruction continuation and a one-shot shorter than a block.
+        pos = 8192 + 0xae96
+        image[pos:pos+7] = bytes([0xba, 61, 0x32, 0xfe, 0x2c, 0x92, 0xae])
+        image[-4:] = bytes([0x7f, 0xff, 0xff, 0xff])
+        p = subprocess.run([PROBE, '--compare-audition'], input=header(1, 262142, 2)+image,
+                           capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(p.stderr, b'')
+        self.assertEqual(p.stdout, b'Audition words=2 replay=64 stereo=matched timelines=6 triggers=3\n')
 
     def test_checkpoint_note_gate(self):
         image = self.route_image()

@@ -82,9 +82,9 @@ Rebuild the probe and pass either format over standard input. The comparison cha
 build/probe --compare-audition < "$HOME/Library/Application Support/R-D50/checkpoint.bin"
 ```
 
-The probe compares every stereo frame of the selected range on note 69 at 48 kHz. It then compares a single direct block with seven uneven gated blocks at 44.1, 48 and 96 kHz in float and double precision. This includes a delayed onset, a retrigger at a lower pitch, an obsolete note-off and a matching release.
+The probe compares every stereo frame of the selected range on note 69 at 48 kHz. It then compares a single direct block with seven uneven gated blocks at 44.1, 48 and 96 kHz in float and double precision. This includes a delayed onset, a retrigger at a lower pitch, an obsolete note-off, a matching release and a final note that starts and stops on the same frame. At 48 kHz the probe also checks that the lower octave at half velocity reproduces the first note at half amplitude on every other frame.
 
-A successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6`. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
+A successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6 triggers=3`. Each timeline must execute three gated replays, including the silent final note. The direct instrument must execute none. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
 
 ### Continue from a private checkpoint offline
 

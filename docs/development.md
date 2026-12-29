@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Verify three triggers per timeline and the lower octave
+
+Check each block for the expected number of CPU continuations and instructions. Include a same-frame Note On and Off after release. At 48 kHz, compare even frames of the lower octave to the corresponding first-note frames at half amplitude. This also catches a shared pitch or gain error that direct and gated rendering could otherwise hide.
+
+The maximum replay test failed on the previous probe. It now covers a two-word selection with 64 instructions per trigger. All 17 C++ suites, 29 Python tests, 61 synthetic probe cases and 18 Linux host combinations passed. ASan and UBSan passed for checkpoint tests, both Checkpoint host modes and the probe with leak checks off. Private 2.22 input and native REAPER remain unverified.
+
 ## 2026-12-29 — Measure each bounded replay in the playback block
 
 A held note left the last replay length visible even if a later trigger was missed. Count completed continuations and their instructions in each Checkpoint process call. Releasing a note preserves these measurements until the next block. Reset and invalid blocks clear them. The default instrument is unchanged.
