@@ -598,6 +598,7 @@ class SequenceTests(unittest.TestCase):
         report = check(config, 1)
         self.assertIn('first_difference=2', report)
         self.assertIn('AE92 target=3 ', report)
+        self.assertIn('F9BF target=3 ', report)
         self.assertIn('Checkpoint stereo=varying next-store=accepted', report)
         self.assertIn('triggers=3', report)
         image[8192+0x160] = image[0x160]
@@ -787,6 +788,51 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(p.stderr, b'')
         self.assertNotIn(b'value=', p.stdout)
         return p.stdout
+
+    def test_selected_poll_ignores_earlier_changes(self):
+        # B indexes a different word once, then the code clears B.
+        image = self.route_image([0xbb, 0], value=0)
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+5] = bytes([0x24, 0x31, 0x2c, 0x92, 0xae])
+        image[0x161] = 0x7d
+        self.assertIn(b'later=1 earliest=2', self.impact(image, 0, '3'))
+        self.assertIn(b'target=2 paired=1 address=7 data=1 output=1',
+                      self.impact(image, 0, '2', '--at-store'))
+        self.assertIn(b'target=3 paired=1 address=0 data=0 output=0',
+                      self.impact(image, 0, '3', '--at-store'))
+        for args in (['1', '--at-store'], ['128', '--at-store'], ['2', '--at-store', '3']):
+            self.assertEqual(self.impact(image, 2, *args), b'')
+
+    def test_selected_poll_restores_only_the_paired_load(self):
+        def run(middle, status=0):
+            image = self.route_image(middle, value=0)
+            pos = 8192 + 0xae38 + 11
+            image[pos:pos+5] = bytes([0x24, 0x31, 0x2c, 0x92, 0xae])
+            for bit in range(8):
+                image[0x160+(1 << bit)] = 1 << bit
+            return self.impact(image, status, '3', '--at-store')
+
+        # The two original observations are identical. A later MOV A,B
+        # bypasses the selected load and only the intervention reveals it.
+        for middle, recovered in (([], 7), ([0x24, 0x13], 0)):
+            report = run(middle)
+            self.assertIn(b'address=7 data=7 output=7', report)
+            self.assertIn(f'both=7 restored={recovered} unstable=0'.encode(), report)
+        # An unconditional constant suppresses the effect before the store.
+        self.assertIn(b'data=7 output=0 both=0 restored=0 unstable=0', run([0xb9, 0]))
+
+        # A-B is zero on every original path. Restoring A changes the
+        # branch for one trial only. Do not count it as a stable result.
+        branch = [0x8a, 0x13, 3, 0xb8, 2, 0x14, 0, 0x24, 0x13]
+        self.assertIn(b'both=7 restored=0 unstable=1 diverged=0', run(branch, 1))
+
+    def test_selected_poll_excludes_divergence(self):
+        image = self.route_image()
+        pos = 8192 + 0xae96
+        image[pos:pos+8] = bytes([3, 0xb8, 2, 0x14, 0, 0x2c, 0x92, 0xae])
+        report = self.impact(image, 1, '2', '--at-store')
+        self.assertIn(b'target=2 paired=0 address=0 data=0 output=6', report)
+        self.assertIn(b'diverged=1', report)
 
     def test_f9bf_impact(self):
         image = self.route_image()

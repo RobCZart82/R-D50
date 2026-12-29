@@ -173,8 +173,9 @@ int main(int argc, char** argv) {
     }
     if (argc>1 && std::string_view(argv[1])=="--f9bf-impact") {
         unsigned target=0;
-        if (argc!=3 || !d50::experimental::decimal(argv[2],target)) return 2;
-        return d50::experimental::checkPollImpact(b,target);
+        const bool atStore=argc==4 && std::string_view(argv[3])=="--at-store";
+        if ((argc!=3 && !atStore) || !d50::experimental::decimal(argv[2],target)) return 2;
+        return d50::experimental::checkPollImpact(b,target,nullptr,atStore);
     }
     if (argc>1 && std::string_view(argv[1])=="--ae92-route") {
         unsigned target=0;
