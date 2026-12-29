@@ -33,6 +33,18 @@ int main() {
     setup(a,4);
     setup(b,1);
     Cpu ca(a),cb(b);
+    struct Monitor final : Cpu::F8WriteSink {
+        std::array<Word,11> addresses{};
+        Memory<11> data{};
+        unsigned count=0;
+        void accepted(Word addr, Byte value) override {
+            addresses.at(count)=addr;
+            data.at(count++)=value;
+        }
+    } monitor;
+    ca.f8Sink=&monitor;
+    CHECK(!ca.store(a,0xf801,9) && ca.store(a,0xc100,9));
+    CHECK(monitor.count==0 && !cb.f8Sink);
     ClockedMixer<1,1> ma,mb;
     CHECK(ma.prepare(48000,48000) && mb.prepare(48000,48000));
     F8Options options;
@@ -64,7 +76,14 @@ int main() {
         }
     }
     CHECK(!calls && !first->step(0,decode) && ca.pc==0x110);
+    CHECK(monitor.count==1 && monitor.addresses[0]==0xf800 && monitor.data[0]==0x40);
     auto result=first->step(2,decode);
+    CHECK(monitor.count==6);
+    for (unsigned i=0; i<5; ++i) {
+        CHECK(monitor.addresses[i+1]==0xf800+i);
+        CHECK(monitor.data[i+1]==a.work[i]);
+    }
+    ca.f8Sink=nullptr;
     CHECK(result && result->delivery==Delivery::scheduled);
     result=second->step(3,decode);
     CHECK(result && result->delivery==Delivery::scheduled && calls==2);

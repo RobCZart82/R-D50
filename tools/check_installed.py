@@ -1,5 +1,7 @@
 """Read-only checks for the private R-D50 Checkpoint input."""
+import argparse
 import hashlib
+import sys
 import subprocess
 import tempfile
 from pathlib import Path
@@ -59,6 +61,14 @@ def run_checks(probe, data):
                           ('Next transfer' + suffix, raw, '--ae92-route', str(target), '--test-flow')])
         tests.append(('Playback comparison', data, '--compare-audition'))
 
+    status = run_probes(probe, tests)
+    if status != 2 and last > 127:
+        print('Next transfer and comparison unavailable at the store limit')
+        return 1
+    return status
+
+
+def run_probes(probe, tests):
     status = 0
     for label, payload, *flags in tests:
         try:
@@ -72,13 +82,17 @@ def run_checks(probe, data):
         print(label, 'passed' if result.returncode == 0 else 'failed')
         print(result.stdout.decode('ascii'), end='')
         status = max(status, result.returncode)
-    if last > 127:
-        print('Next transfer and comparison unavailable at the store limit')
-        return 1
     return status
 
 
-def main():
+def main(argv=()):
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--ae92-boundary', action='store_true',
+                       help='Only compare guarded 126/127-store resets across four paths')
+    modes.add_argument('--la32-bus', action='store_true',
+                       help='Also classify bus accesses assuming a linear LA32 at F800')
+    args = parser.parse_args(argv)
     try:
         data = read_input()
     except ValueError as exc:
@@ -92,6 +106,10 @@ def main():
             subprocess.run(['/usr/bin/c++', '-std=c++17', '-O2', '-I', source / 'core',
                             source / 'cli/probe.cpp', '-o', probe],
                            check=True, capture_output=True, timeout=120)
+            if args.la32_bus:
+                return run_probes(probe, [('LA32 hypothesis', data[HEADER_SIZE:], '--la32-bus')])
+            if args.ae92_boundary:
+                return run_probes(probe, [('AE92 boundary', data[HEADER_SIZE:], '--ae92-boundary')])
             return run_checks(probe, data)
     except (OSError, subprocess.SubprocessError):
         print('Could not build the temporary probe. Check the C++17 command line tools.')
@@ -99,4 +117,4 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

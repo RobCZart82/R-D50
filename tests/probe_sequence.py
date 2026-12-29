@@ -695,6 +695,78 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual((p.returncode, p.stderr), (status, b''), p.stdout)
         return p.stdout
 
+    def boundary_image(self, count):
+        image = self.route_image(value=0)
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+5] = bytes([0xba, count, 0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae96
+        # DBNZ C enters the load path or falls through to a fresh F9BF read.
+        image[pos:pos+6] = bytes([0x32, 4, 9, 0xf0, 0xbf, 0xf9])
+        return image
+
+    def test_ae92_boundary(self):
+        image = self.boundary_image(127)
+        flag = '--ae92-boundary'
+        out = self.discover(image, 0, flag)
+        self.assertEqual(out.count(b'limit=126 writes=126'), 4)
+        self.assertEqual(out.count(b'PC=ae92 SP=0000 stop=unmapped write=f800'), 4)
+        self.assertEqual(out.count(b'PC=ae98 SP=0000 stop=unmapped read=f9bf'), 4)
+        self.assertEqual(out.count(b'matched=1'), 4)
+        self.assertIn(b'mirror=0 polls=0 limit=127 writes=127 steps=520 ', out)
+        self.assertIn(b'mirror=1 polls=1 limit=127 writes=127 steps=522 ', out)
+        self.assertEqual(self.discover(image, 2, flag, '127'), b'')
+        self.assertEqual(self.discover(image+b'x', 2, flag), b'')
+
+    def test_la32_bus_observation(self):
+        image = self.boundary_image(127)
+        plain = self.discover(image, 0, '--ae92-boundary')
+        report = self.discover(image, 0, '--la32-bus')
+        self.assertEqual(b''.join(line for line in report.splitlines(True)
+                                  if not line.startswith(b'LA32 ')), plain)
+        self.assertEqual(report.count(b' low=132 high=2 control=0 denied=1 ae92=127'), 4)
+        self.assertEqual(report.count(b' low=131 high=2 control=0 denied=1 ae92=126'), 4)
+        self.assertEqual(report.count(b' status=3 '), 4)
+        self.assertEqual(report.count(b' status=4 '), 4)
+        self.assertNotIn(b'value=', report)
+        # A denied odd-address store must not count as a high-byte write.
+        pos = 8192 + 0xae98
+        image[pos:pos+4] = bytes([9, 0xf1, 1, 0xf8])
+        report = self.discover(image, 0, '--la32-bus')
+        self.assertEqual(report.count(b' high=2 control=0 denied=1 ae92=127'), 4)
+        self.assertEqual(report.count(b'write=f801'), 4)
+        self.assertEqual(self.discover(image, 2, '--la32-bus', '1'), b'')
+
+    def test_boundary_control_flow(self):
+        flag = '--ae92-boundary'
+        out = self.discover(self.boundary_image(127), 0, flag)
+        self.assertEqual(out.count(b'common=1 branch=ae96 after126=ae9c after127=ae98'), 4)
+        # One more iteration reaches the denied 128th write on an identical path.
+        out = self.discover(self.boundary_image(128), 0, flag)
+        self.assertEqual(out.count(b'common=4 next=repeat'), 4)
+        self.assertEqual(out.count(b'write=f800'), 8)
+        self.assertNotIn(b'branch=', out)
+        # A later fault must preserve the first divergence.
+        image = self.boundary_image(127)
+        image[8192+0xae98:8192+0xae9c] = bytes([5, 0xa8, *UNSUPPORTED])
+        out = self.discover(image, 0, flag)
+        self.assertEqual(out.count(b'PC=ae9a SP=0000 stop=unsupported'), 4)
+        self.assertEqual(out.count(b'after127=ae98'), 4)
+
+    def test_ae92_boundary_incomplete_paths(self):
+        flag = '--ae92-boundary'
+        for count in (1, 125, 126):
+            out = self.discover(self.boundary_image(count), 1, flag)
+            self.assertEqual(out.count(b'matched=0'), 4)
+            self.assertEqual(out.count(b'read=f9bf'), 8)
+        image = self.boundary_image(127)
+        image[8192+256:8192+258] = bytes(UNSUPPORTED)
+        out = self.discover(image, 1, flag)
+        self.assertEqual(out.count(b'matched=1'), 2)
+        self.assertEqual(out.count(b'steps=0 PC=0100 SP=0000 stop=unsupported'), 4)
+        image = self.boundary_image(127)
+        image[8192+0xae96:8192+0xae98] = bytes([0x14, 0xfe])
+        self.assertEqual(self.discover(image, 1, flag).count(b'steps=65536'), 8)
+
     def test_find_cycle_respects_store_ceiling(self):
         image = self.route_image([0xc3], value=0)
         flag = '--find-cycle'

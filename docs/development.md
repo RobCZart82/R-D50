@@ -2,6 +2,54 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Pin and verify the external LA32 build
+
+Stage verified copies of the two external source files in a temporary directory. Compile the isolated program, require the synthetic checks to pass, then optionally stream a locally verified private archive. Include the license text for the new GPLv3 adapter and document the separate build. No project-wide license change was made.
+
+The pinned source build passed. A changed source was rejected before compilation. All 17 C++ suites, 39 Python tests, 75 regular and sanitized probe cases and 30 Linux VST3 host combinations passed. The private ROM was unavailable. Next test the timing of committed words and compare the software clock with measured board timing before enabling feedback.
+
+## 2026-12-29 — Run the optional LA32 model alongside a guarded CPU reset
+
+Add an isolated local C++17 experiment under experiments/la32. Feed accepted writes into the external chip with a provisional linear F800 base, D-550-style PCM window and one slot per completed instruction. Keep status reads under the original reset script. Count frames containing any nonzero channel without exporting samples. The ordinary plugin and CI have no external dependency.
+
+With the pinned model the synthetic 127-store case reached 519 steps, 132 low and two high writes. All 16 complete frames were silent. Stopping one store early returned failure and the two invalid input lengths were rejected. These are synthetic data-flow checks only. Next verify source identity and automate the private build.
+
+## 2026-12-29 — Forward accepted F8 writes to a private per-CPU sink
+
+Add a separate, nullable write sink for offline co-simulation. Keep the existing metadata observer payload-free. Notify the sink after bus acceptance only and only for F800–F9FF. No read, permission, default device or plugin callback was added.
+
+The bridge test passed with the initial forwarded byte and all five MOVBK bytes in order, including zeros. A rejected high-byte write, an unrelated work RAM write and a second CPU sent no data to the monitor. Next exercise the sink with a pinned external LA32 model.
+
+## 2026-12-29 — Reproduce the low-byte experiment with an external LA32 model
+
+Add a standalone ROM-free test against an optional external checkout, separate from the plugin build. Expose `--la32-bus` through the installed and ZIP tools. Check that the installed observer receives only verified chip images and that neither command lists artwork paths.
+
+The standalone test passed with assertions enabled in a release build. All 17 C++ suites, 38 Python tests, 75 probe cases, sanitized probe cases and 30 Linux VST3 host combinations passed. No external code is bundled. Next compare the high-byte count before and after the 127th transfer with a private 2.22 input. Hardware mapping and native REAPER playback remain unverified.
+
+## 2026-12-29 — Count hypothetical LA32 accesses without driving the CPU
+
+Add an opt-in observer for both AE92 limits. Count accepted low and high writes, status reads, control accesses and denied attempts separately. Keep the CPU, default probe and playback unchanged. The new synthetic test originally rejected the option. It now reproduces the original boundary output verbatim after removing the extra summaries and excludes a denied F801 write from the high-byte count.
+
+The external Gearmulator LA32 tests passed locally at the revision in the source index. A separate synthetic experiment confirmed that 127 low writes alone left a ramp unchanged. The next high write committed the most recent low value. This tests that model only. Next make the comparison reproducible and expose the observer for private inputs.
+
+## 2026-12-29 — Measure the boundary from an installed Checkpoint
+
+Add a standalone `--ae92-boundary` option to the read-only installed checker and omit artwork paths for the equivalent ZIP probe. Validate chip identities before building and pass only the raw snapshot through stdin. Keep the existing playback checks separate. The new test initially failed because the checker did not accept arguments. It now covers a saved 127-store target, unchanged input, invalid chip data and error propagation.
+
+All 17 C++ suites, 37 Python tests, 74 synthetic probe cases and 30 Linux VST3 host combinations passed. The probe also passed ASan and UBSan with leak checks off. Next compare the measured stop on a private 2.22 input with the historical Apple Silicon observation. No hardware behavior has been enabled by default.
+
+## 2026-12-29 — Locate the first control-flow difference after the last two stores
+
+Compare instruction addresses following stores 126 and 127 in the same trial. Include a denied instruction in the trace and report only the common length, branch PC and two successors, or a repeat or unresolved result. A boundary match alone cannot establish that the loop exited.
+
+The new regression failed before implementation. All three boundary tests now pass. The synthetic branch at AE96 selected AE9C then AE98. A separate 128-iteration loop repeated the four addresses and hit the closed F800 guard. A later unsupported instruction did not hide the earlier branch. Next expose this comparison to the installed-input checker.
+
+## 2026-12-29 — Compare the guarded AE92 boundary from independent resets
+
+Run `--ae92-boundary` with limits of 126 and 127 under each reset mapping and poll count in experimental bank 4. Compare the first 126 payloads, instruction positions and stack pointers within each pair. Require the exact denied write at AE92 to become the next accepted transfer. Print counts, PC, SP and fault locations without payloads. Keep the 65536-instruction ceiling.
+
+Both new cases failed against the earlier probe. All 73 synthetic probe cases now pass, including zero data, an early read, truncated input, a divergent mirror and an instruction limit. The synthetic 127-store loop stopped on a read at AE98 with SP 0000 after 520 or 522 instructions. No private 2.22 measurement was made. Next compare the paths after the two stores.
+
 ## 2026-12-29 — Recover the December 27 Apple Silicon reset observations
 
 The [archive index](../archive/README.md) links the original D50Lab sources and AE92 counter. The following numbers come from the earlier local 2.22 log. They describe different decoder revisions under both experimental bank 4 reset mappings with zero or one extra poll. The original entries did not record SP. No private input was rerun during recovery.

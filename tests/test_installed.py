@@ -70,6 +70,34 @@ class InstalledTests(unittest.TestCase):
         self.assertNotIn('input', build.call_args.kwargs)
         self.assertEqual(self.dest.read_bytes(), data)
 
+    def test_boundary_uses_verified_raw_input_only(self):
+        data = header(127, 0, 100) + self.payload
+        self.dest.write_bytes(data)
+        for status in (0, 1):
+            with patch.object(subprocess, 'run') as run, redirect_stdout(StringIO()) as output:
+                run.side_effect = [None, subprocess.CompletedProcess([], status, b'Boundary result\n', b'')]
+                self.assertEqual(installed.main(['--ae92-boundary']), status)
+                self.assertEqual(run.call_count, 2)
+                command = run.call_args.args[0]
+                self.assertEqual(command[1:], ['--ae92-boundary'])
+                self.assertEqual(run.call_args.kwargs['input'], self.payload)
+                self.assertNotIn(str(self.dest), output.getvalue())
+                self.assertIn('Boundary result', output.getvalue())
+                self.assertFalse(command[0].exists())
+                self.assertEqual(self.dest.read_bytes(), data)
+        self.dest.write_bytes(data[:-1]+b'x')
+        with patch.object(subprocess, 'run') as run, redirect_stdout(StringIO()):
+            self.assertEqual(installed.main(['--ae92-boundary']), 2)
+            run.assert_not_called()
+
+    def test_optional_la32_observer(self):
+        self.dest.write_bytes(header(1, 0, 100) + self.payload)
+        with patch.object(subprocess, 'run') as run, redirect_stdout(StringIO()):
+            run.side_effect = [None, subprocess.CompletedProcess([], 0, b'LA32 summary\n', b'')]
+            self.assertEqual(installed.main(['--la32-bus']), 0)
+            self.assertEqual(run.call_args.args[0][1:], ['--la32-bus'])
+            self.assertEqual(run.call_args.kwargs['input'], self.payload)
+
     def test_failure_privacy(self):
         output = StringIO()
         with patch.object(subprocess, 'run') as run, redirect_stdout(output):
