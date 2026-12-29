@@ -74,6 +74,23 @@ Each effective Note On replays the same frozen CPU and session state up to the *
 
 This is a test of the playback path. The note triggers execution, but its pitch and velocity never enter firmware. The store payload does not select a waveform. Expect the same audio as direct audition for a successful replay. Use the same MIDI sequence and PCM selection to compare them.
 
+### Check an installed input without the ZIP
+
+From a trusted checkout on macOS with Python 3.9+ and the C++17 command line tools, run
+
+```sh
+python3 tools/check_installed.py
+```
+
+This reads the installed Checkpoint file once, checks its header and all three chip identities, then compiles a temporary probe. No CMake, SDK, original archive or running DAW is needed. The input stays in memory and goes to the probe over standard input. The report omits file paths, chip contents and audio samples.
+
+- **Survey** compares the reset paths and checks how simulated F9BF bits affect later writes.
+- **Installed playback** checks the selected range in its saved playback mode.
+- **Next transfer** tests bit flow at the exact next AE92 store after the saved boot count. The survey can select a different store.
+- **Playback comparison** runs the direct and gated timelines on the same selection.
+
+Exit 0 means all four checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last two checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Even four passes do not show that firmware receives MIDI or chooses a waveform.
+
 ### Compare the two playback modes without replacing your input
 
 Rebuild the probe and pass either format over standard input. The comparison changes the format tag only in memory. It never writes to the original file and prints no sample values.

@@ -1,5 +1,8 @@
 """Only synthetic chip identities. Never access the real home directory."""
 import hashlib
+from contextlib import redirect_stdout
+from io import StringIO
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -51,3 +54,34 @@ class InstalledTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, tag):
                 installed.read_input()
             offset += size
+
+    def test_build_uses_no_private_data(self):
+        data = header(2, 0, 100) + self.payload
+        self.dest.write_bytes(data)
+        with patch.object(subprocess, 'run') as build, patch.object(installed, 'run_checks',
+                return_value=1) as checks, redirect_stdout(StringIO()):
+            self.assertEqual(installed.main(), 1)
+        probe, snapshot = checks.call_args.args
+        self.assertEqual(snapshot, data)
+        self.assertFalse(probe.parent.exists())
+        self.assertEqual(build.call_args.args[0][-1], probe)
+        self.assertNotIn(self.dest, build.call_args.args[0])
+        self.assertNotIn('input', build.call_args.kwargs)
+        self.assertEqual(self.dest.read_bytes(), data)
+
+    def test_failure_privacy(self):
+        output = StringIO()
+        with patch.object(subprocess, 'run') as run, redirect_stdout(output):
+            self.assertEqual(installed.main(), 2)
+            run.assert_not_called()
+            self.dest.write_bytes(header(1, 0, 2) + self.payload)
+            run.side_effect = FileNotFoundError('/private/compiler')
+            self.assertEqual(installed.main(), 2)
+            run.side_effect = subprocess.TimeoutExpired('/private/probe', 30)
+            self.assertEqual(installed.run_checks('probe', installed.read_input()), 2)
+            run.side_effect = None
+            run.return_value = subprocess.CompletedProcess([], 2, b'secret', b'/private/error')
+            self.assertEqual(installed.run_checks('probe', installed.read_input()), 2)
+        self.assertNotIn('/private', output.getvalue())
+        self.assertNotIn('secret', output.getvalue())
+        self.assertNotIn(str(self.dest), output.getvalue())

@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Check the actual Note On transfer alongside playback
+
+Run `python3 tools/check_installed.py` from the checkout. Compile a temporary probe and check reset stability, installed playback, bit flow at the selected boot count plus one, and direct versus gated audio. Continue after a failed comparison and preserve its failure status. At 127 stores keep the survey and playback evidence and report the unavailable continuation.
+
+The integration test first failed to import the runner. A synthetic end-to-end run checked store 3 independently of the survey's store 127. All 17 C++ suites, 34 Python tests, 62 probe cases and 18 Linux host combinations passed. ASan and UBSan passed on the probe, checkpoint tests and both Checkpoint host modes with leak checks off. A real 2.22 report is still needed before drawing conclusions about the hardware.
+
 ## 2026-12-29 — Validate the installed Checkpoint snapshot before execution
 
 Read one bounded snapshot of the installed private input. Reconstruct the header with the preparation helper and check IC25, IC22 and IC30 in order against the existing identities. This requires neither the original archive nor another copy on disk.
