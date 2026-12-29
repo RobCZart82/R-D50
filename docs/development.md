@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Measure each bounded replay in the playback block
+
+A held note left the last replay length visible even if a later trigger was missed. Count completed continuations and their instructions in each Checkpoint process call. Releasing a note preserves these measurements until the next block. Reset and invalid blocks clear them. The default instrument is unchanged.
+
+The new C++ regression failed to compile before the counters existed. It now passes for simultaneous triggers, stale releases, a release within a block, empty event lists, rejected blocks and direct mode. Next check the counts alongside the rendered frames.
+
 ## 2026-12-29 — Compare MIDI boundaries across uneven render blocks
 
 Compare one direct block against seven gated blocks with delayed onset, a different pitch and velocity on the boundary, a stale note-off and a matching release. Check silence outside the held interval, note identity, replay activity and exact stereo equality at three rates in float and double precision. This is an offline instrument comparison and makes no timing claim about the original hardware.

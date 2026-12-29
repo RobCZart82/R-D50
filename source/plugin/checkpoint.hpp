@@ -16,6 +16,13 @@ class CheckpointInstrument {
     std::optional<Note> active;
     bool prepared=false;
     unsigned replaySteps=0;
+    unsigned replays=0, instructions=0;
+
+    void releaseNote() noexcept {
+        replaySteps=0;
+        voice.stop();
+        active.reset();
+    }
 
 public:
     static constexpr unsigned maxNotes=256;
@@ -29,10 +36,14 @@ public:
 
     unsigned triggerSteps() const noexcept { return replaySteps; }
 
+    // Per process call, including triggers released in the same block.
+    // At most maxNotes continuations of 64 instructions each.
+    unsigned blockReplays() const noexcept { return replays; }
+    unsigned blockInstructions() const noexcept { return instructions; }
+
     void reset() noexcept {
-        replaySteps=0;
-        voice.stop();
-        active.reset();
+        replays=instructions=0;
+        releaseNote();
     }
 
     // Only call during initialization. Drop stale input on every failure.
@@ -53,6 +64,7 @@ public:
 
     template<class Sample>
     bool process(Sample* left, Sample* right, int frames, const Note* notes, unsigned count) noexcept {
+        replays=instructions=0;
         if (!prepared || frames<0 || (frames && (!left || !right || left==right)) ||
             count>maxNotes || !diagnostic::validNotes(notes,count,frames)) return false;
         unsigned next=0;
@@ -67,10 +79,12 @@ public:
                         const auto trigger=execution.replayNext();
                         if (!trigger) { reset(); return false; }
                         replaySteps=trigger->instructions;
+                        ++replays;
+                        instructions+=replaySteps;
                     }
                     if (!voice.start(execution.selection(),rates[n.pitch])) return false;
                     active=n;
-                } else if (active && active->matches(n)) reset();
+                } else if (active && active->matches(n)) releaseNote();
             }
             const int end=next<count ? notes[next].frame : frames;
             const int size=std::min(end-pos,int(mono.size()));
