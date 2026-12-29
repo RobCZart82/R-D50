@@ -2,6 +2,18 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Recover the December 27 Apple Silicon reset observations
+
+The [archive index](../archive/README.md) links the original D50Lab sources and AE92 counter. The following numbers come from the earlier local 2.22 log. They describe different decoder revisions under both experimental bank 4 reset mappings with zero or one extra poll. The original entries did not record SP. No private input was rerun during recovery.
+
+| Historical revision | Observation |
+| --- | --- |
+| [8a34a16](https://github.com/RobCZart82/R-D50/commit/8a34a16) | After the first guarded store, execution stopped at the unsupported indexed load at AE9C after 6,946 or 6,948 instructions. |
+| [7526e47](https://github.com/RobCZart82/R-D50/commit/7526e47) | With indexed loads implemented, execution returned to AE92 after 6,968 or 6,970 instructions. |
+| [3456a2d](https://github.com/RobCZart82/R-D50/commit/3456a2d) | At 126 permitted stores the next store stopped at AE92. At 127 the loop exited and execution stopped on SEL RB0 at 2815 after 11,129 or 11,131 instructions. |
+
+The recovered bus self-test passed and the counter compiled on Apple Silicon. The old stop PCs depend on instruction support. Recheck the 126/127 boundary with the current decoder and capture SP, PC and instruction counts. These observations establish neither physical device timing nor a hardware buffer length.
+
 ## 2026-12-29 — Find adjacent PCM windows for a guarded cycle
 
 Add `--find-pair WIDTH` to scan all possible IC30 starts in linear time with constant storage. Checkpoint loading uses the same decoded sample test over the selected range. Both discovery commands omit local artwork paths. The original probe rejected the new flag. The synthetic regression now checks the last valid pair, an unaligned earlier pair, duplicate windows, width limits and a five-trigger audition.
