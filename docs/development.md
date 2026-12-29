@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Verify paired playback in the VST3 host and private tools
+
+Add `--paired-windows` to the local preparation tool. Check both bounds and require the complete five-note comparison before saving. Survey all four transfers for installed A/B inputs. Test the VST3 in an isolated home, first with a constant transfer sequence that must fail, then with alternating synthetic table entries. Check the polarity of both channels through wrap and a host restart.
+
+The Python preparation and staging regressions failed before integration. All 17 C++ suites, 36 Python tests, 68 probe cases and 30 Linux host combinations passed. ASan and UBSan passed on the probe, checkpoint tests and four Checkpoint host modes with leak checks off. Native REAPER and a private 2.22 input remain unverified. No physical waveform mapping is implied.
+
 ## 2026-12-29 — Compare both windows against separately stepped F800 writes
 
 For A/B input, run a separate offline CPU from boot and keep its four accepted payloads in memory. Compare five identical notes against the expected decoded IC30 words, including stereo equality, instruction counts, cycle wrap and silence after each window. Report only counts and status.

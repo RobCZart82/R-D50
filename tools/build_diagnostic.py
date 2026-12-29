@@ -73,6 +73,18 @@ def smoke(host, target, checkpoint):
         path.write_bytes(cycle + image)
         subprocess.run([host, target], env=env, check=True, timeout=30)
 
+        # Opposite polarity at the start of each synthetic window.
+        windows = header(1, 261632, 256, paired=True)
+        image[-1024:-512] = image[-512:]
+        image[-512:] = bytes([255, 255] + [127, 255]*255)
+        path.write_bytes(windows + image)
+        subprocess.run(reject, env=env, check=True, timeout=30)
+        # Indexed loads visit a table with alternating entries on each write.
+        image[start+4:start+4+len(tail)+1] = bytes(tail[:-3] + [0xc3] + tail[-3:])
+        image[0x161] = image[0x163] = 1
+        path.write_bytes(windows + image)
+        subprocess.run([host, target, '--paired'], env=env, check=True, timeout=30)
+
 
 def package_mac(bundle, host, checkpoint=False):
     """Only package known files from the signed bundle we just built."""

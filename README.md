@@ -58,7 +58,7 @@ With `--verify`, the helper passes the exact candidate bytes to `build/probe --c
 4. Extract `R-D50-Checkpoint-arm64.zip` from the [latest successful Core push](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush), or add `--checkpoint` to the local build command below. The macOS development bundle is ad hoc signed and has no notarization. Copy only `R-D50 Checkpoint.vst3` into `~/Library/Audio/Plug-Ins/VST3/` and rescan in native REAPER.
 5. Start with low monitor volume. Raw regions can contain abrupt transitions or DC. MIDI note 69 plays 48000 words per second at up to 1/16 gain. Note-off stops playback. Other notes transpose by equal-tempered semitones. This test rate has no implied hardware meaning.
 
-The build uses synthetic bytes in an isolated temporary home directory, checks four rejected inputs and tests all three Checkpoint modes at three rates in both sample formats. No private input is needed for the build.
+The build uses synthetic bytes in an isolated temporary home directory, checks five rejected inputs and tests all four Checkpoint modes at three rates in both sample formats. No private input is needed for the build.
 
 ### Experimental Note On replay
 
@@ -86,6 +86,20 @@ This optional format (`RD50SEQ1`) preflights four more guarded writes before sav
 
 Every transfer has the same 64-instruction bound and the entire cycle including boot must fit in 65536 instructions. The cycle length is an experimental playback choice. The firmware does not receive note numbers or choose PCM regions.
 
+### Experimental A/B routing from guarded writes
+
+This optional software experiment makes a change in CPU output audible. It does not identify a D-50 waveform register. The user chooses two adjacent IC30 windows. The first accepted post-boot F800 write establishes a reference. A matching byte selects A and any other byte selects B. Every effective Note On executes the next transfer in the four-store cycle. The byte never addresses PCM directly. MIDI still sets pitch and velocity outside the CPU.
+
+With the current probe and Checkpoint bundle, close REAPER and try the following from the repository root. The example uses arbitrary ranges.
+
+```sh
+python3 tools/prepare_checkpoint.py /path/to/d50.zip 1 0 8192 --paired-windows
+```
+
+The example requires one boot write and selects words 0–8191 and 8192–16383. Length is per window. Use 1–123 boot writes. Each window must contain at least two words, vary internally and differ from the other window. The four subsequent writes must include a change. Preparation checks five identical notes against a separate CPU run before saving. Add `--replace` only if you intend to change your existing private input.
+
+Start at low monitor volume. Play five separate notes of the same pitch and velocity. The fifth should repeat the first. Distinct windows may still sound similar. The installed checker tests all four writes. A successful comparison reports `Audition windows=2 stereo=matched triggers=5` without printing payloads or audio samples.
+
 ### Check an installed input without the ZIP
 
 From a trusted checkout on macOS with Python 3.9+ and the C++17 command line tools, run
@@ -102,7 +116,7 @@ This reads the installed Checkpoint file once, checks its header and all three c
 - **Next transfer** tests bit flow at each requested AE92 store after the saved boot count. The survey can select a different store.
 - **Playback comparison** runs the direct and gated timelines on the same selection.
 
-The four-store mode repeats **Selected poll** and **Next transfer** for each of the four writes. Labels give absolute store numbers, starting one after the saved boot count. Direct and single-store inputs check only the first additional write.
+Both four-store and A/B modes repeat **Selected poll** and **Next transfer** for each of the four writes. Labels give absolute store numbers, starting one after the saved boot count. Direct and single-store inputs check only the first additional write.
 
 Exit 0 means all checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last three checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Passing every check does not show that firmware receives MIDI or chooses a waveform.
 
@@ -114,7 +128,7 @@ Rebuild the probe and pass any Checkpoint format over standard input. The compar
 build/probe --compare-audition < "$HOME/Library/Application Support/R-D50/checkpoint.bin"
 ```
 
-The probe compares every stereo frame of the selected range on note 69 at 48 kHz. It then compares a single direct block with seven uneven gated blocks at 44.1, 48 and 96 kHz in float and double precision. This includes a delayed onset, a retrigger at a lower pitch, an obsolete note-off, a matching release and a final note that starts and stops on the same frame. At 48 kHz the probe also checks that the lower octave at half velocity reproduces the first note at half amplitude on every other frame.
+A/B inputs follow the five-note comparison above at 48 kHz. For other inputs the probe compares every stereo frame of the selected range on note 69 at 48 kHz. It then compares a single direct block with seven uneven gated blocks at 44.1, 48 and 96 kHz in float and double precision. This includes a delayed onset, a retrigger at a lower pitch, an obsolete note-off, a matching release and a final note that starts and stops on the same frame. At 48 kHz the probe also checks that the lower octave at half velocity reproduces the first note at half amplitude on every other frame.
 
 For direct and single-store inputs a successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6 triggers=3`. Each timeline must execute three gated replays, including the silent final note. The direct instrument must execute none. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
 

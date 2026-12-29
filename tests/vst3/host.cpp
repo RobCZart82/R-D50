@@ -66,7 +66,7 @@ struct Events final : IEventList {
 };
 
 template<class Sample>
-int play(IComponent& c, IAudioProcessor& p, int rate) {
+int play(IComponent& c, IAudioProcessor& p, int rate, bool paired) {
     constexpr auto size=sizeof(Sample)==4 ? kSample32 : kSample64;
     ProcessSetup setup{kRealtime,size,256,double(rate)};
     CHECK(p.setupProcessing(setup)==kResultOk);
@@ -98,6 +98,18 @@ int play(IComponent& c, IAudioProcessor& p, int rate) {
     const int peak=23+int(std::round(rate/1760.0));
     CHECK(l[23]>0 && l[peak]>0.06);
 #endif
+    if (paired) {
+        // Four more identical notes visit B, A, B and A across wrap.
+        for (int sign : {-1,1,-1,1}) {
+            CHECK(p.process(data)==kResultOk && out.silenceFlags==0 && l==r);
+            CHECK(l[22]==0 && l[23]==sign*0.0625 && l[26]==-sign*0.0625 && l[220]==0);
+        }
+        CHECK(p.setProcessing(false)==kResultOk && p.setProcessing(true)==kResultOk);
+        CHECK(p.process(data)==kResultOk && l[23]==0.0625 && l==r);
+        CHECK(p.setProcessing(false)==kResultOk && c.setActive(false)==kResultOk);
+        std::cout << rate << " Hz / " << sizeof(Sample)*8 << " bit A/B passed\n";
+        return 0;
+    }
     const auto firstSample=l[23];
     for (int count : {256,257,4096,4097,16384}) {
         Events batch;
@@ -151,9 +163,11 @@ int play(IComponent& c, IAudioProcessor& p, int rate) {
 
 int main(int argc,char** argv) {
 #ifdef RD50_CHECKPOINT
-    CHECK(argc==2 || (argc==3 && !std::strcmp(argv[2],"--reject")));
+    const bool paired=argc==3 && !std::strcmp(argv[2],"--paired");
+    CHECK(argc==2 || paired || (argc==3 && !std::strcmp(argv[2],"--reject")));
     constexpr auto expectedName="R-D50 Checkpoint";
 #else
+    constexpr bool paired=false;
     CHECK(argc==2);
     constexpr auto expectedName="R-D50 Diagnostic";
 #endif
@@ -201,7 +215,7 @@ int main(int argc,char** argv) {
     CHECK(f->createInstance(info.cid,IComponent_iid,&obj)==kResultOk && obj);
     auto* c=static_cast<IComponent*>(obj);
 #ifdef RD50_CHECKPOINT
-    if (argc==3) {
+    if (argc==3 && !paired) {
         CHECK(c->initialize(nullptr)==kResultFalse);
         CHECK(c->release()==0);
         f->release();
@@ -250,8 +264,8 @@ int main(int argc,char** argv) {
     arr=SpeakerArr::kStereo;
     CHECK(p->setBusArrangements(nullptr,0,&arr,1)==kResultOk);
     for (int hz : {44100,48000,96000}) {
-        CHECK(play<float>(*c,*p,hz)==0);
-        CHECK(play<double>(*c,*p,hz)==0);
+        CHECK(play<float>(*c,*p,hz,paired)==0);
+        CHECK(play<double>(*c,*p,hz,paired)==0);
     }
     p->release();
     CHECK(c->terminate()==kResultOk && c->release()==0);
