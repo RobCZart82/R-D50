@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Discover the available F800 write prefix on a private reset
+
+Added the first stage of `--survey-f9bf`. Run the experimental internal reset with flat RAM, bank 4 and no extra polls. Count accepted AE92 stores up to 127 and stop on the first fault or the 65536-instruction limit. Report completed steps, PC, SP and fault direction and address without printing payloads.
+
+Two synthetic CLI tests failed before implementation and now pass. They cover a two-store loop ending in a blocked F9BF read, an out-of-site F800 write, an unsupported instruction and both limits. Fewer than two writes cannot support a comparison beyond the initial store.
+
 ## 2026-12-29 — Distinguish changed AE9C addresses and data from changed output
 
 The poll experiment now compares the last paired AE9C load for each accepted AE92 store. Count a trial once per category even if several writes differ. Reject a missing pair relative to the control. Two new synthetic tests detected identical data at different addresses, an overwrite that hides a data change and a single trial crossing into unmapped memory. Both tests failed before this change.
