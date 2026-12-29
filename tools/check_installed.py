@@ -47,13 +47,17 @@ def read_input():
 def run_checks(probe, data):
     """Run independent probes on a single verified snapshot, without a ZIP."""
     raw = data[HEADER_SIZE:]
-    target = data[8] + 1
+    first = data[8] + 1
+    count = 4 if data.startswith(b'RD50SEQ1') else 1
+    last = first + count - 1
     tests = [('Survey', raw, '--survey-f9bf'),
              ('Installed playback', data, '--check-audition')]
-    if target <= 127:
-        tests.extend([('Selected poll', raw, '--f9bf-impact', str(target), '--at-store'),
-                      ('Next transfer', raw, '--ae92-route', str(target), '--test-flow'),
-                      ('Playback comparison', data, '--compare-audition')])
+    if last <= 127:
+        for target in range(first, last + 1):
+            suffix = f' {target}' if count > 1 else ''
+            tests.extend([('Selected poll' + suffix, raw, '--f9bf-impact', str(target), '--at-store'),
+                          ('Next transfer' + suffix, raw, '--ae92-route', str(target), '--test-flow')])
+        tests.append(('Playback comparison', data, '--compare-audition'))
 
     status = 0
     for label, payload, *flags in tests:
@@ -68,7 +72,7 @@ def run_checks(probe, data):
         print(label, 'passed' if result.returncode == 0 else 'failed')
         print(result.stdout.decode('ascii'), end='')
         status = max(status, result.returncode)
-    if target > 127:
+    if last > 127:
         print('Next transfer and comparison unavailable at the store limit')
         return 1
     return status

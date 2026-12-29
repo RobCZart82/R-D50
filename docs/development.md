@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Check every transfer in an installed four-store cycle
+
+Run the selected F9BF trial and the AE92 bit-flow check for each store in the playback cycle. Label results with their absolute indices. A failed transfer remains visible alongside later transfers and the independent audio result. The previous two formats retain their single-target reports.
+
+The regression first found only one target. It now covers the final legal cycle at stores 124 through 127 and detects a same-value overwrite confined to the second continuation even though the audio comparison passes. All 35 Python tests and 67 synthetic probe cases passed, including a second probe run with ASan and UBSan and leak checks off.
+
 ## 2026-12-29 — Compare playback against a separately stepped cycle
 
 For RD50SEQ1, measure each interval with ordinary offline CPU stepping from the same boot point. Compare replay lengths, cycle positions and stereo playback at three rates in float and double precision. A fifth trigger checks wrap. Keep the existing reports for the two older formats.

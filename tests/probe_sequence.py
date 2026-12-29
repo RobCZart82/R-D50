@@ -611,6 +611,39 @@ class SequenceTests(unittest.TestCase):
         self.assertIn('store limit', report)
         self.assertNotIn('target=128', report)
 
+    def test_installed_cycle_checks_each_transfer(self):
+        image = self.route_image()
+        image[8192+0x160] = image[0x160]
+        image[-2:] = bytes([0x7f, 0xff])
+
+        def check(boot, status):
+            output = StringIO()
+            config = header(boot, 262142, 2, four_stores=True)
+            with redirect_stdout(output):
+                self.assertEqual(run_checks(PROBE, config+image), status, output.getvalue())
+            return output.getvalue()
+
+        report = check(123, 0)
+        self.assertEqual(report.count('F9BF target='), 4)
+        self.assertEqual(report.count('Flow preserved=8'), 5)  # survey plus four
+        for target in range(124, 128):
+            self.assertIn(f'F9BF target={target} ', report)
+            self.assertIn(f'AE92 target={target} ', report)
+        self.assertNotIn('target=128', report)
+
+        # Only the second continuation overwrites A with the same value.
+        # The playback comparison still passes and cannot mask that failure.
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+5] = bytes([0xba, 2, 0x2c, 0x92, 0xae])
+        pos = 8192 + 0xaea0
+        image[pos:pos+7] = bytes([0x32, 2, 0xb9, image[0x160], 0x2c, 0x92, 0xae])
+        report = check(1, 1)
+        self.assertIn('Next transfer 3 failed', report)
+        self.assertIn('Flow preserved=0 unchanged=8', report)
+        for target in (2, 4, 5):
+            self.assertIn(f'Next transfer {target} passed', report)
+        self.assertIn('Playback comparison passed', report)
+
     def test_compare_audition_takes_either_format(self):
         image = self.route_image()
         image[-2:] = bytes([0x7f, 0xff])
