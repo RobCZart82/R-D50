@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Measure the boundary from an installed Checkpoint
+
+Add a standalone `--ae92-boundary` option to the read-only installed checker and omit artwork paths for the equivalent ZIP probe. Validate chip identities before building and pass only the raw snapshot through stdin. Keep the existing playback checks separate. The new test initially failed because the checker did not accept arguments. It now covers a saved 127-store target, unchanged input, invalid chip data and error propagation.
+
+All 17 C++ suites, 37 Python tests, 74 synthetic probe cases and 30 Linux VST3 host combinations passed. The probe also passed ASan and UBSan with leak checks off. Next compare the measured stop on a private 2.22 input with the historical Apple Silicon observation. No hardware behavior has been enabled by default.
+
 ## 2026-12-29 — Locate the first control-flow difference after the last two stores
 
 Compare instruction addresses following stores 126 and 127 in the same trial. Include a denied instruction in the trace and report only the common length, branch PC and two successors, or a repeat or unresolved result. A boundary match alone cannot establish that the loop exited.

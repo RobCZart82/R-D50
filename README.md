@@ -109,6 +109,21 @@ The example requires one boot write and selects words 0–8191 and 8192–16383.
 
 Start at low monitor volume. Play five separate notes of the same pitch and velocity. The fifth should repeat the first. Distinct windows may still sound similar. The installed checker tests all four writes. A successful comparison reports `Audition windows=2 stereo=matched triggers=5` without printing payloads or audio samples.
 
+### Measure the 126/127-store boundary
+
+Use the installed input on macOS, or use a local archive with a rebuilt probe. Choose one command.
+
+```sh
+python3 tools/check_installed.py --ae92-boundary
+python3 tools/check.py /path/to/d50.zip --ae92-boundary
+```
+
+This read-only experiment ignores the saved playback selection after verifying the input. It runs eight independent resets in bank 4 with flat RAM. Each pair uses the same reset mapping (internal or mirrored) and extra poll count (zero or one). Each reset stops on a fault or at 65536 completed instructions. The report shows PC and SP before a fault, or at the next instruction on timeout. No store values are printed.
+
+- `matched=1` means the first 126 accepted writes agree in value, step and SP, and the denied AE92 write to F800 became the 127th accepted write at the same step, SP and value. Exit 0 requires this on all four pairs. Exit 1 indicates an incomplete or mismatched pair. Exit 2 indicates invalid input or a tool error.
+- `common` counts matching instruction addresses after writes 126 and 127 in the longer run. `branch` identifies the last common PC before different successors. `next=repeat` means a further AE92 write was attempted and denied along the same path. `next=unresolved` indicates insufficient evidence.
+- Check the final stop separately. A match can coexist with an unsupported instruction, a repeated loop or a timeout. It does not confirm the physical buffer size or audio output.
+
 ### Check an installed input without the ZIP
 
 From a trusted checkout on macOS with Python 3.9+ and the C++17 command line tools, run
