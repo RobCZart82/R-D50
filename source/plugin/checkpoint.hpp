@@ -41,6 +41,7 @@ public:
     unsigned blockReplays() const noexcept { return replays; }
     unsigned blockInstructions() const noexcept { return instructions; }
 
+    bool pairedWindows() const noexcept { return execution.pairedWindows(); }
     unsigned replayPeriod() const noexcept { return execution.replayPeriod(); }
     unsigned replayPosition() const noexcept { return execution.replayPosition(); }
 

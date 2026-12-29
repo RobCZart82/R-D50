@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Compare both windows against separately stepped F800 writes
+
+For A/B input, run a separate offline CPU from boot and keep its four accepted payloads in memory. Compare five identical notes against the expected decoded IC30 words, including stereo equality, instruction counts, cycle wrap and silence after each window. Report only counts and status.
+
+The earlier probe rejected the new input. The regression now distinguishes two 129-word regions differing only at the last word. It covers a zero reference, a change only on the fourth write, duplicate windows and an unchanging CPU output. The original four-store comparison still passes. Next verify actual VST3 output and private preparation.
+
 ## 2026-12-29 — Route changing guarded writes to two local PCM windows
 
 Add an isolated RD50AB01 experiment. The first of four post-boot F800 payloads selects window A. A matching payload selects A again and a different payload selects adjacent window B. Only the comparison controls routing. The payload cannot address memory. Reject an out-of-range pair, constant or duplicate windows and a four-write cycle without any change. This software mapping carries no claim about hardware register semantics.
