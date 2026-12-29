@@ -98,11 +98,13 @@ This reads the installed Checkpoint file once, checks its header and all three c
 
 - **Survey** compares the reset paths and checks how simulated F9BF bits affect later writes.
 - **Installed playback** checks the selected range in its saved playback mode.
-- **Selected poll** checks the effect of the simulated F9BF input at the next store and repeats affected trials with the control load restored.
-- **Next transfer** tests bit flow at the exact next AE92 store after the saved boot count. The survey can select a different store.
+- **Selected poll** checks the effect of the simulated F9BF input at each requested store and repeats affected trials with the control load restored.
+- **Next transfer** tests bit flow at each requested AE92 store after the saved boot count. The survey can select a different store.
 - **Playback comparison** runs the direct and gated timelines on the same selection.
 
-Exit 0 means all five checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last three checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Even five passes do not show that firmware receives MIDI or chooses a waveform.
+The four-store mode repeats **Selected poll** and **Next transfer** for each of the four writes. Labels give absolute store numbers, starting one after the saved boot count. Direct and single-store inputs check only the first additional write.
+
+Exit 0 means all checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last three checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Passing every check does not show that firmware receives MIDI or chooses a waveform.
 
 ### Compare direct and experimental playback without replacing your input
 
@@ -116,7 +118,7 @@ The probe compares every stereo frame of the selected range on note 69 at 48 kHz
 
 For direct and single-store inputs a successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6 triggers=3`. Each timeline must execute three gated replays, including the silent final note. The direct instrument must execute none. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
 
-For a four-store input the probe compares direct playback with the advancing cycle. It independently steps a second CPU from the same boot point and reports four instruction counts as `cycle=...`. Each of the six timelines checks five triggers, including the first after wrap. Only counts are reported. The installed survey's selected poll and bit-flow checks focus on the first additional write.
+For a four-store input the probe compares direct playback with the advancing cycle. It independently steps a second CPU from the same boot point and reports four instruction counts as `cycle=...`. Each of the six timelines checks five triggers, including the first after wrap. Only counts are reported.
 
 ### Continue from a private checkpoint offline
 
