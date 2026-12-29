@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Locate the first control-flow difference after the last two stores
+
+Compare instruction addresses following stores 126 and 127 in the same trial. Include a denied instruction in the trace and report only the common length, branch PC and two successors, or a repeat or unresolved result. A boundary match alone cannot establish that the loop exited.
+
+The new regression failed before implementation. All three boundary tests now pass. The synthetic branch at AE96 selected AE9C then AE98. A separate 128-iteration loop repeated the four addresses and hit the closed F800 guard. A later unsupported instruction did not hide the earlier branch. Next expose this comparison to the installed-input checker.
+
 ## 2026-12-29 — Compare the guarded AE92 boundary from independent resets
 
 Run `--ae92-boundary` with limits of 126 and 127 under each reset mapping and poll count in experimental bank 4. Compare the first 126 payloads, instruction positions and stack pointers within each pair. Require the exact denied write at AE92 to become the next accepted transfer. Print counts, PC, SP and fault locations without payloads. Keep the 65536-instruction ceiling.

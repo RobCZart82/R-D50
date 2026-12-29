@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <vector>
 
 namespace d50::experimental {
 // Record the pre-instruction location even if the decoder advances on failure.
@@ -24,6 +25,8 @@ struct BoundaryRun {
     Status stop=Status::ran;
     std::optional<Word> address;
     std::optional<Byte> attempted;
+    // Include the faulting PC. The two paths together fit the global step budget.
+    std::vector<Word> after126, after127;
 
     bool run(const Bus& initial, unsigned mirror, unsigned polls, unsigned limit) {
         auto bus=std::make_unique<Bus>(initial);
@@ -36,6 +39,8 @@ struct BoundaryRun {
         while (steps<checkpointStepLimit) {
             pc=cpu.pc;
             sp=cpu.sp;
+            if (limit==127 && writes==126) after126.push_back(pc);
+            if (writes==127) after127.push_back(pc);
             const auto report=session->step(cpu,*bus);
             stop=report.status;
             if (stop!=Status::ran) {
@@ -64,6 +69,23 @@ struct BoundaryRun {
         return true;
     }
 
+    void printPath() const {
+        const auto mismatch=std::mismatch(after126.begin(),after126.end(),
+                                          after127.begin(),after127.end());
+        const auto common=mismatch.first-after126.begin();
+        std::cout << " common=" << common;
+        if (mismatch.first==after126.end()) {
+            std::cout << (stop==Status::unmapped && pc==0xae92 && address==0xf800 && attempted
+                          ? " next=repeat" : " next=unresolved");
+        } else if (mismatch.second==after127.end() || !common) {
+            std::cout << " next=unresolved";
+        } else {
+            std::cout << std::hex << " branch=" << std::setw(4) << after126[common-1]
+                      << " after126=" << std::setw(4) << *mismatch.first
+                      << " after127=" << std::setw(4) << *mismatch.second << std::dec;
+        }
+    }
+
     bool matches(const BoundaryRun& trial) const {
         return writes==126 && trial.writes==127 && stop==Status::unmapped &&
                pc==0xae92 && address==0xf800 && attempted &&
@@ -81,7 +103,9 @@ inline int compareBoundary(const Bus& initial) {
                 return 2;
             const bool matched=baseline.matches(trial);
             std::cout << "Boundary mirror=" << mirror << " polls=" << polls
-                      << " matched=" << matched << '\n';
+                      << " matched=" << matched;
+            if (matched) trial.printPath();
+            std::cout << '\n';
             all &= matched;
         }
     }

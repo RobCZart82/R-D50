@@ -717,6 +717,22 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(self.discover(image, 2, flag, '127'), b'')
         self.assertEqual(self.discover(image+b'x', 2, flag), b'')
 
+    def test_boundary_control_flow(self):
+        flag = '--ae92-boundary'
+        out = self.discover(self.boundary_image(127), 0, flag)
+        self.assertEqual(out.count(b'common=1 branch=ae96 after126=ae9c after127=ae98'), 4)
+        # One more iteration reaches the denied 128th write on an identical path.
+        out = self.discover(self.boundary_image(128), 0, flag)
+        self.assertEqual(out.count(b'common=4 next=repeat'), 4)
+        self.assertEqual(out.count(b'write=f800'), 8)
+        self.assertNotIn(b'branch=', out)
+        # A later fault must preserve the first divergence.
+        image = self.boundary_image(127)
+        image[8192+0xae98:8192+0xae9c] = bytes([5, 0xa8, *UNSUPPORTED])
+        out = self.discover(image, 0, flag)
+        self.assertEqual(out.count(b'PC=ae9a SP=0000 stop=unsupported'), 4)
+        self.assertEqual(out.count(b'after127=ae98'), 4)
+
     def test_ae92_boundary_incomplete_paths(self):
         flag = '--ae92-boundary'
         for count in (1, 125, 126):
