@@ -2,6 +2,30 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Verify three triggers per timeline and the lower octave
+
+Check each block for the expected number of CPU continuations and instructions. Include a same-frame Note On and Off after release. At 48 kHz, compare even frames of the lower octave to the corresponding first-note frames at half amplitude. This also catches a shared pitch or gain error that direct and gated rendering could otherwise hide.
+
+The maximum replay test failed on the previous probe. It now covers a two-word selection with 64 instructions per trigger. All 17 C++ suites, 29 Python tests, 61 synthetic probe cases and 18 Linux host combinations passed. ASan and UBSan passed for checkpoint tests, both Checkpoint host modes and the probe with leak checks off. Private 2.22 input and native REAPER remain unverified.
+
+## 2026-12-29 — Measure each bounded replay in the playback block
+
+A held note left the last replay length visible even if a later trigger was missed. Count completed continuations and their instructions in each Checkpoint process call. Releasing a note preserves these measurements until the next block. Reset and invalid blocks clear them. The default instrument is unchanged.
+
+The new C++ regression failed to compile before the counters existed. It now passes for simultaneous triggers, stale releases, a release within a block, empty event lists, rejected blocks and direct mode. Next check the counts alongside the rendered frames.
+
+## 2026-12-29 — Compare MIDI boundaries across uneven render blocks
+
+Compare one direct block against seven gated blocks with delayed onset, a different pitch and velocity on the boundary, a stale note-off and a matching release. Check silence outside the held interval, note identity, replay activity and exact stereo equality at three rates in float and double precision. This is an offline instrument comparison and makes no timing claim about the original hardware.
+
+The split-block regression failed before implementation. All 17 C++ suites, 29 Python tests, 60 probe cases and 18 Linux host combinations passed. The checkpoint tests, both Checkpoint host modes and the probe passed ASan and UBSan with leak checks off. A real 2.22 input and a native REAPER session remain unverified.
+
+## 2026-12-29 — Compare full direct and gated PCM playback offline
+
+Added `--compare-audition` for one ordinary or gated packed input. Derive both playback modes in memory by changing only the format tag. Check every stereo pair at 48 kHz on note 69, require a replay only in the gated instance and verify silence after the last word. Leave the file unchanged.
+
+The CLI regression initially failed with the old probe. It covers variation at the final word, unknown tags, truncation, surplus input, constant samples, the store limit and a missing next write. Both formats passed on a synthetic 262144-word selection. Next check note boundaries across host block sizes.
+
 ## 2026-12-29 — Exercise direct and gated playback in the VST3 host
 
 The smoke test now rejects a gated input with no second store, then adds a synthetic indexed load and guarded write and repeats the host matrix. This runs for local modules and signed macOS bundles, including the unpacked archives. The staging regression first failed against the three original host calls and now checks all five in isolated temporary homes.

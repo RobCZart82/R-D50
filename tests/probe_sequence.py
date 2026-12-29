@@ -582,6 +582,52 @@ class SequenceTests(unittest.TestCase):
         image[pos+4:pos+6] = bytes([0x14, 0xfe])
         self.assertEqual(run(1, '65536').count(b'stop=limit'), 2)
 
+    def test_compare_audition_takes_either_format(self):
+        image = self.route_image()
+        image[-2:] = bytes([0x7f, 0xff])
+
+        def run(config, status):
+            p = subprocess.run([PROBE, '--compare-audition'], input=config+image,
+                               capture_output=True, timeout=10)
+            self.assertEqual(p.returncode, status, p.stdout)
+            self.assertEqual(p.stderr, b'')
+            return p.stdout
+
+        # A late change after many blocks must count. No raw bytes or paths.
+        plain = header(1, 0, 262144)
+        gated = b'RD50GAT1'+plain[8:]
+        for config in (plain, gated):
+            self.assertEqual(run(config, 0), b'Audition words=262144 replay=4 stereo=matched timelines=6 triggers=3\n')
+        self.assertEqual(run(header(1, 0, 128), 1), b'Audition constant\n')
+        self.assertEqual(run(b'INVALID!'+plain[8:], 2), b'')
+        self.assertEqual(run(plain[:-1], 2), b'')
+        self.assertEqual(run(plain+b'x', 2), b'')
+        self.assertEqual(run(header(127, 0, 2), 1), b'Audition gate unavailable\n')
+        image[8192+0xae96:8192+0xae98] = bytes(UNSUPPORTED)
+        self.assertEqual(run(plain, 1), b'Audition gate unavailable\n')
+
+    def test_compare_audition_split_retrigger(self):
+        image = self.route_image()
+        image[-512:] = bytes([0x7f, 0xff, 0xff, 0xff])*128
+        config = header(1, 261888, 256)
+        p = subprocess.run([PROBE, '--compare-audition'], input=config+image,
+                           capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(p.stderr, b'')
+        self.assertEqual(p.stdout, b'Audition words=256 replay=4 stereo=matched timelines=6 triggers=3\n')
+
+    def test_compare_audition_maximum_replay(self):
+        image = self.route_image()
+        # A 64-instruction continuation and a one-shot shorter than a block.
+        pos = 8192 + 0xae96
+        image[pos:pos+7] = bytes([0xba, 61, 0x32, 0xfe, 0x2c, 0x92, 0xae])
+        image[-4:] = bytes([0x7f, 0xff, 0xff, 0xff])
+        p = subprocess.run([PROBE, '--compare-audition'], input=header(1, 262142, 2)+image,
+                           capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(p.stderr, b'')
+        self.assertEqual(p.stdout, b'Audition words=2 replay=64 stereo=matched timelines=6 triggers=3\n')
+
     def test_checkpoint_note_gate(self):
         image = self.route_image()
         image[-2:] = bytes([0x7f, 0xff])

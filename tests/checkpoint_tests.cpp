@@ -120,9 +120,22 @@ int main() {
     CHECK(!synth.triggerSteps());
     CHECK(synth.process(l,r,8,triggers,3));
     CHECK(l[1]==0.0625f && r[4]==0.03125f && l[5]==0 && !synth.triggerSteps());
+    // A held note cannot tell us whether the CPU replayed twice, or
+    // whether a same-frame release masked a successful replay.
+    CHECK(synth.blockReplays()==2 && synth.blockInstructions()==8);
+    const Note simultaneous[]={{0,1,69,7,1},{0,1,69,8,0.5f},{0,1,69,7,0}};
+    CHECK(synth.process(l,r,2,simultaneous,3));
+    CHECK(synth.blockReplays()==2 && synth.blockInstructions()==8);
+    CHECK(synth.activeNote() && synth.activeNote()->id==8 && l[0]==0.03125f && r[1]==-0.03125f);
+    CHECK(synth.process(l,r,1,nullptr,0) && synth.triggerSteps()==4);
+    CHECK(!synth.blockReplays() && !synth.blockInstructions());
+    CHECK(synth.process(l,r,2,&start,1) && synth.blockReplays()==1);
+    CHECK(!synth.process(l,r,1,&start,1));
+    CHECK(!synth.blockReplays() && !synth.blockInstructions());
     CHECK(!load(broken) && !synth.prepare(48000));
     CHECK(load(data) && synth.prepare(48000));
     CHECK(synth.process(l,r,2,&start,1) && l[1]==0.0625f && !synth.triggerSteps());
+    CHECK(!synth.blockReplays() && !synth.blockInstructions());
     synth.reset();
     CHECK(synth.process(l,r,2,&start,1) && l[0]==0 && l[1]==0.0625f);
     CHECK(synth.process(l,r,2,nullptr,0) && r[0]==-0.0625f && l[1]==0);
