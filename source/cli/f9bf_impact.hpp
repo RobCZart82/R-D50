@@ -24,11 +24,14 @@ struct PollImpact {
     unsigned first=0, later=0, earliest=0, diverged=0;
 
     struct Selected {
-        unsigned address=0, data=0, output=0;
+        unsigned address=0, data=0, output=0, both=0, restored=0, unstable=0;
     } selected;
 
-    bool run(const Bus& initial, unsigned target, Byte sample) {
+    bool run(const Bus& initial, unsigned target, Byte sample, bool restore=false) {
         if (target<2 || target>payloads.size()) return false;
+        const auto& control=sources[target-1];
+        if (restore && (!sample || !control)) return false;
+        bool replaced=false;
         auto bus=std::make_unique<Bus>(initial);
         auto options=prepareCheckpoint(*bus,target,0);
         options.afterSample=sample;
@@ -50,6 +53,13 @@ struct PollImpact {
             const auto report=session->step(cpu,*bus);
             if (report.status!=Status::ran) break;
             pairs.observe(cpu,address,report);
+            // Change only A after the final paired load, even if AE9C was
+            // visited more than once. Keep the trial poll and address intact.
+            if (restore && address && i+2+control->intervening==path.size()) {
+                if (cpu.accumulator()==control->value) return false;
+                cpu.accumulator()=control->value;
+                replaced=true;
+            }
             site.transfer=report.transfer;
             if (!sample) path.push_back(site);
             else if (site.transfer!=path[i].transfer) return false;
@@ -73,11 +83,20 @@ struct PollImpact {
                 else if (!changedAfter) changedAfter=writes+1;
             }
             if (++writes==target) {
+                // An intervention must never inflate the seven trial counts.
+                if (restore) {
+                    if (!replaced) return false;
+                    selected.restored+=payloads[target-1]==*report.forwarded;
+                    return true;
+                }
                 // Commit counts only after the entire trial stayed aligned.
                 if (sample) {
                     selected.address+=load && load->address!=ref->address;
-                    selected.data+=load && load->value!=ref->value;
-                    selected.output+=payloads[target-1]!=*report.forwarded;
+                    const bool data=load && load->value!=ref->value;
+                    const bool output=payloads[target-1]!=*report.forwarded;
+                    selected.data+=data;
+                    selected.output+=output;
+                    selected.both+=data && output;
                 }
                 first+=changedFirst;
                 addressChanges+=changedAddress;
@@ -101,13 +120,19 @@ inline int checkPollImpact(const Bus& initial, unsigned target, unsigned* earlie
     if (!impact.run(initial,target,0)) return 1;
     for (unsigned bit=0; bit<8; ++bit) {
         if (bit==1) continue; // BT A.1 must fall through to the guarded store.
-        if (!impact.run(initial,target,Byte(1u<<bit))) ++impact.diverged;
+        const auto sample=Byte(1u<<bit);
+        const auto before=impact.selected.both;
+        if (!impact.run(initial,target,sample)) ++impact.diverged;
+        else if (atStore && impact.selected.both!=before && !impact.run(initial,target,sample,true))
+            ++impact.selected.unstable;
     }
     if (atStore) {
         std::cout << "F9BF target=" << target << " paired=" << impact.sources[target-1].has_value()
                   << " address=" << impact.selected.address << " data=" << impact.selected.data
-                  << " output=" << impact.selected.output << " diverged=" << impact.diverged << '\n';
-        return impact.diverged ? 1 : 0;
+                  << " output=" << impact.selected.output << " both=" << impact.selected.both
+                  << " restored=" << impact.selected.restored << " unstable=" << impact.selected.unstable
+                  << " diverged=" << impact.diverged << '\n';
+        return impact.diverged || impact.selected.unstable ? 1 : 0;
     }
     std::cout << "F9BF stores=" << target << " trials=7 first=" << impact.first
               << " later=" << impact.later << " earliest=" << impact.earliest

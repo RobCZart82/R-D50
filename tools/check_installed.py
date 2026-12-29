@@ -50,7 +50,8 @@ def run_checks(probe, data):
     tests = [('Survey', raw, '--survey-f9bf'),
              ('Installed playback', data, '--check-audition')]
     if target <= 127:
-        tests.extend([('Next transfer', raw, '--ae92-route', str(target), '--test-flow'),
+        tests.extend([('Selected poll', raw, '--f9bf-impact', str(target), '--at-store'),
+                      ('Next transfer', raw, '--ae92-route', str(target), '--test-flow'),
                       ('Playback comparison', data, '--compare-audition')])
 
     status = 0

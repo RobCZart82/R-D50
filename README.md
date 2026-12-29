@@ -86,10 +86,11 @@ This reads the installed Checkpoint file once, checks its header and all three c
 
 - **Survey** compares the reset paths and checks how simulated F9BF bits affect later writes.
 - **Installed playback** checks the selected range in its saved playback mode.
+- **Selected poll** checks the effect of the simulated F9BF input at the next store and repeats affected trials with the control load restored.
 - **Next transfer** tests bit flow at the exact next AE92 store after the saved boot count. The survey can select a different store.
 - **Playback comparison** runs the direct and gated timelines on the same selection.
 
-Exit 0 means all four checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last two checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Even four passes do not show that firmware receives MIDI or chooses a waveform.
+Exit 0 means all five checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last three checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Even five passes do not show that firmware receives MIDI or chooses a waveform.
 
 ### Compare the two playback modes without replacing your input
 
@@ -300,6 +301,18 @@ python3 tools/check.py /path/to/d50.zip --survey-f9bf
 3. Run the seven F9BF trials on the internal path. If they stay aligned, test bit flow on the zero control at the earliest affected store after the first. When `later=0`, use the last store as a control.
 
 Exit 0 means the observed prefix passed comparison and the selected load passed the eight bit-flow trials. A later fault can still bound that prefix. Check `later` separately. A pass alone establishes neither a poll effect nor firmware-controlled audio. Exit 1 indicates insufficient writes or a failed comparison. Exit 2 indicates invalid arguments or probe input. The probe prints no payload bytes. The Python launcher omits local SVG paths for this survey.
+
+### Isolate the effect of the poll at one F800 write
+
+```sh
+python3 tools/check.py /path/to/d50.zip --f9bf-impact 3 --at-store
+```
+
+Choose the one-based store number from 2 through 127. For a Checkpoint that boots through two writes, store 3 is the candidate Note On transfer. The seven one-bit trials use the same path checks as the whole-prefix test below. Here `paired` describes the selected control store alone. The counters `address`, `data` and `output` ignore differences at earlier stores.
+
+For every aligned trial in which both the paired load and the stored byte change (`both`), repeat the same poll from reset. Replace only the accumulator immediately after the final paired AE9C load with its zero-poll control value. Count how often this brings the output back to the control value (`restored`). A later overwrite can leave this count at zero even when both bytes originally changed together.
+
+Exit 1 indicates an incomplete control, an original path divergence (`diverged`) or an inconclusive repeat (`unstable`). Exit 0 means the trials were comparable, including cases with no response. This intervention is offline only. A response does not establish a hardware register function.
 
 ### Test whether the final F9BF poll affects later writes
 

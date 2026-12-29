@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Restore the control load in affected F9BF trials
+
+Repeat each aligned trial where both the selected load and the F800 output changed. Keep the trial poll and restore only the accumulator after the final paired AE9C load. Count recovered outputs separately from repeats that changed path. Include this offline check in the installed-input report without changing playback or the default bus.
+
+The new test failed on the previous report. Two otherwise identical synthetic observations now recover seven versus zero outputs when a later register copy bypasses the load. A branch that diverges only on restoration is marked unstable. All 17 C++ suites, 34 Python tests, 65 probe cases and 18 Linux host combinations passed. ASan and UBSan passed on the probe, checkpoint tests and both Checkpoint host modes with leak checks off. These synthetic effects need confirmation with a private 2.22 input.
+
 ## 2026-12-29 — Isolate final-poll effects at one selected AE92 store
 
 Add `--at-store` to the offline F9BF impact comparison. Count address, load and output changes only at the requested store, after validating the whole path. An unpaired write can still change its output. The original whole-prefix report is unchanged.
