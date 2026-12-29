@@ -31,7 +31,7 @@ def read_input():
     first = int.from_bytes(data[9:12], 'little')
     length = int.from_bytes(data[12:15], 'little')
     config = header(data[8], first, length, next_store=data.startswith(b'RD50GAT1'),
-                    four_stores=data.startswith(b'RD50SEQ1'))
+                    four_stores=data.startswith(b'RD50SEQ1'), paired=data.startswith(b'RD50AB01'))
     if config != data[:HEADER_SIZE]:
         raise ValueError('Unknown checkpoint format')
 
@@ -48,7 +48,7 @@ def run_checks(probe, data):
     """Run independent probes on a single verified snapshot, without a ZIP."""
     raw = data[HEADER_SIZE:]
     first = data[8] + 1
-    count = 4 if data.startswith(b'RD50SEQ1') else 1
+    count = 4 if data.startswith((b'RD50SEQ1', b'RD50AB01')) else 1
     last = first + count - 1
     tests = [('Survey', raw, '--survey-f9bf'),
              ('Installed playback', data, '--check-audition')]

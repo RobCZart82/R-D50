@@ -22,6 +22,7 @@ class CheckpointExecution {
         PcmRegion region;
         unsigned completed=0, stores=0;
         bool stopped=false;
+        std::optional<Byte> windowReference;
         std::unique_ptr<Snapshot> boot;
 
         State(std::unique_ptr<Bus> bus, const F8Session& initial, PcmRegion selection)
@@ -35,6 +36,19 @@ public:
     const Bus* bus() const { return state ? state->image.get() : nullptr; }
     const Cpu* cpu() const { return state ? &state->processor : nullptr; }
     PcmRegion selection() const { return state ? state->region : PcmRegion{}; }
+    bool pairedWindows() const noexcept { return state && state->windowReference.has_value(); }
+
+    // Software A/B experiment only. A payload is never a PCM address.
+    PcmRegion windowFor(Byte payload) const noexcept {
+        auto region=selection();
+        if (pairedWindows() && payload!=*state->windowReference) {
+            const auto width=region.end-region.first;
+            region.first+=width;
+            region.end+=width;
+        }
+        return region;
+    }
+
     unsigned steps() const { return state ? state->completed : 0; }
     unsigned writes() const { return state ? state->stores : 0; }
 
@@ -113,7 +127,8 @@ private:
         Memory<7> header{};
         if (!read(magic)) return false;
         const bool gate=playback && magic==Memory<8>{'R','D','5','0','G','A','T','1'};
-        const bool sequence=playback && magic==Memory<8>{'R','D','5','0','S','E','Q','1'};
+        const bool paired=playback && magic==Memory<8>{'R','D','5','0','A','B','0','1'};
+        const bool sequence=paired || (playback && magic==Memory<8>{'R','D','5','0','S','E','Q','1'});
         if (gate || sequence) extraStores=sequence ? 4 : 1;
         else if (magic!=Memory<8>{'R','D','5','0','P','C','M','1'}) return false;
         if (!read(header) || !header[0] || header[0]>127 ||
@@ -124,9 +139,25 @@ private:
         const auto first=number(1);
         const PcmRegion region{first,first+number(4)};
         if (!region.valid()) return false;
+        if (paired && (number(4)<2 || number(4)>PcmDecoder::words-region.end)) return false;
         auto image=std::make_unique<Bus>();
         if (!read(image->internal) || !read(image->firmware) || !read(image->pcm) ||
             input.peek()!=std::istream::traits_type::eof() || input.bad()) return false;
+        if (paired) {
+            // Require distinct, nonconstant windows before entering the audio thread.
+            const auto width=region.end-first;
+            PcmDecoder decoder;
+            const auto a=decoder.read(*image,first), b=decoder.read(*image,region.end);
+            bool variedA=false, variedB=false, different=false;
+            for (std::size_t n=0; n<width; ++n) {
+                const auto x=decoder.read(*image,first+n), y=decoder.read(*image,region.end+n);
+                variedA |= x!=a;
+                variedB |= y!=b;
+                different |= x!=y;
+                if (variedA && variedB && different) break;
+            }
+            if (!variedA || !variedB || !different) return false;
+        }
         const auto options=prepareCheckpoint(*image,header[0]+extraStores,0);
         auto session=F8Session::create(*image,options);
         if (!session) return false;
@@ -139,12 +170,19 @@ private:
                 state->image->work,steps(),writes(),extraStores});
             // Validate the full cycle outside the callback. Its final store
             // restores boot, so preflight never consumes the first Note On.
+            bool switched=false;
             for (unsigned i=0; i<extraStores; ++i) {
-                if (!replayNext()) {
+                const auto trigger=replayNext();
+                if (!trigger) {
                     state.reset();
                     return false;
                 }
+                if (paired) {
+                    if (!i) state->windowReference=trigger->payload;
+                    switched |= trigger->payload!=*state->windowReference;
+                }
             }
+            if (paired && !switched) break;
             return true;
         }
         state.reset();

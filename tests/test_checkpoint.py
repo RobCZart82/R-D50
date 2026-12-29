@@ -96,6 +96,28 @@ class CheckpointTests(unittest.TestCase):
             self.assertEqual(dest.read_bytes()[:9], b'RD50SEQ1\x7b')
             self.assertEqual(dest.read_bytes(), run.call_args.kwargs['input'])
 
+    def test_window_pair_requires_comparison(self):
+        for kwargs in (dict(writes=124), dict(writes=1, four_stores=True),
+                       dict(writes=1, next_store=True)):
+            with self.assertRaises(ValueError):
+                prep.header(first=0, length=2, paired=True, **kwargs)
+        for start, width in ((262141, 2), (0, 1)):
+            with self.assertRaises(ValueError):
+                prep.header(1, start, width, paired=True)
+        with patch.object(Path, 'home', return_value=self.root), patch.object(prep, 'load',
+                return_value=b'fixture'), patch.object(subprocess, 'run') as run:
+            dest = prep.prepare('fixture', 1, 0, 2)
+            before = dest.read_bytes()
+            run.return_value = subprocess.CompletedProcess([], 1, b'Paired windows unavailable\n')
+            with self.assertRaisesRegex(ValueError, 'windows'):
+                prep.prepare('fixture', 1, 0, 2, paired=True, replace=True)
+            self.assertEqual(dest.read_bytes(), before)
+            run.return_value = subprocess.CompletedProcess([], 0, b'Audition windows=2 stereo=matched triggers=5\n')
+            prep.prepare('fixture', 123, 262140, 2, paired=True, replace=True)
+            self.assertEqual(run.call_args.args[0][-1], '--compare-audition')
+            self.assertEqual(dest.read_bytes(), run.call_args.kwargs['input'])
+            self.assertEqual(dest.read_bytes()[:8], b'RD50AB01')
+
     def test_distinct_bundle_and_private_test_home(self):
         interfaces = self.root / 'pluginterfaces'
         (interfaces / 'vst').mkdir(parents=True)
@@ -111,7 +133,8 @@ class CheckpointTests(unittest.TestCase):
             self.assertIn('-DRD50_CHECKPOINT', run.call_args_list[index].args[0])
         host_calls = [call for call in run.call_args_list if 'env' in call.kwargs]
         self.assertEqual([call.args[0][-1] == '--reject' for call in host_calls],
-                         [True, True, False, True, False, True, False])
+                         [True, True, False, True, False, True, False, True, False])
+        self.assertEqual(host_calls[-1].args[0][-1], '--paired')
         for call in host_calls:
             self.assertFalse(Path(call.kwargs['env']['HOME']).exists())
         self.assertFalse(list(bundle.rglob('*.bin')))

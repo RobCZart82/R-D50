@@ -690,6 +690,29 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(p.stderr, b'')
         self.assertEqual(p.stdout, b'Audition words=2 replay=64 stereo=matched timelines=6 triggers=3\n')
 
+    def test_paired_window_comparison(self):
+        image = self.route_image([0xc3], value=0)
+        image[0x161] = image[0x163] = 1
+        config = b'RD50AB01' + header(1, 261886, 129)[8:]
+        # Both regions vary but only the last word distinguishes them.
+        image[-516:-514] = image[-258:-256] = bytes([0x7f, 0xff])
+        image[-2:] = bytes([0xff, 0xff])
+
+        def run(flag, status, message):
+            result = subprocess.run([PROBE, flag], input=config+image,
+                                    capture_output=True, timeout=10)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (status, message+b'\n', b''))
+
+        run('--check-audition', 0, b'Checkpoint stereo=varying windows=2')
+        run('--compare-audition', 0, b'Audition windows=2 stereo=matched triggers=5')
+        image[0x161] = image[0x163] = 0
+        run('--compare-audition', 1, b'Paired windows unavailable')
+        image[0x163] = 1
+        run('--compare-audition', 0, b'Audition windows=2 stereo=matched triggers=5')
+        image[-2:] = bytes(2)
+        run('--compare-audition', 1, b'Paired windows unavailable')
+
     def test_four_store_audition(self):
         image = self.route_image()
         image[-2:] = bytes([0x7f, 0xff])

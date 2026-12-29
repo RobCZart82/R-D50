@@ -10,18 +10,22 @@ using ReplayLengths=std::array<unsigned,4>;
 
 // Use ordinary offline stepping as a reference after bounded preflight.
 // Reserve exactly the same permissions, without using the playback loop.
-inline bool measureCycle(std::istream& directInput, ReplayLengths& lengths) {
-    CheckpointExecution reference;
+inline bool measureCycle(std::istream& directInput, ReplayLengths& lengths,
+                         CheckpointExecution& reference, Memory<4>& payloads) {
     if (!reference.load(directInput,4)) return false;
-    for (auto& length : lengths) {
+    for (unsigned index=0; index<lengths.size(); ++index) {
         const auto first=reference.steps();
         const auto count=reference.writes();
         while (reference.writes()==count) {
             if (reference.steps()-first>=64) return false;
             const auto report=reference.step();
             if (!report || report->status!=Status::ran) return false;
+            if (reference.writes()!=count) {
+                if (!report->forwarded) return false;
+                payloads[index]=*report->forwarded;
+            }
         }
-        length=reference.steps()-first;
+        lengths[index]=reference.steps()-first;
     }
     return true;
 }
@@ -88,6 +92,36 @@ bool compareTimeline(CheckpointInstrument& direct, CheckpointInstrument& gated, 
     return true;
 }
 
+// Audition identical notes and derive the expected PCM samples independently
+// of the voice cursor and windowFor(). Keep the CPU payloads local.
+inline bool compareWindows(CheckpointInstrument& player, const CheckpointExecution& reference,
+                           const ReplayLengths& lengths, const Memory<4>& payloads) {
+    if (!player.prepare(48000)) return false;
+    const diagnostic::Note on{0,0,69,1,1};
+    const auto width=player.wordCount();
+    std::array<float,128> left{},right{};
+    PcmDecoder decoder;
+    bool heardB=false;
+    for (unsigned index : {0u,1u,2u,3u,0u}) {
+        const bool second=payloads[index]!=payloads[0];
+        heardB |= second;
+        const auto first=reference.selection().first+(second ? width : 0);
+        for (std::size_t offset=0; offset<width; offset+=left.size()) {
+            const auto count=std::min(width-offset,left.size());
+            if (!player.process(left.data(),right.data(),int(count),&on,offset ? 0 : 1) ||
+                player.blockInstructions()!=(offset ? 0 : lengths[index]) ||
+                player.replayPosition()!=(index+1)%4) return false;
+            for (std::size_t i=0; i<count; ++i) {
+                const auto sample=decoder.read(*reference.bus(),first+offset+i);
+                if (!sample || left[i]!=*sample*0.0625f || left[i]!=right[i]) return false;
+            }
+        }
+        if (!player.process(left.data(),right.data(),1,nullptr,0) || left[0]!=0 || right[0]!=0)
+            return false;
+    }
+    return heardB;
+}
+
 // Use the same input parser and renderer as the optional instrument.
 // At 48 kHz, note 69 consumes exactly one word per frame.
 inline int checkAudition(bool compare) {
@@ -98,7 +132,8 @@ inline int checkAudition(bool compare) {
         std::string bytes(CheckpointExecution::packedSize,'\0');
         if (!std::cin.read(bytes.data(),bytes.size()) || std::cin.peek()!=EOF || std::cin.bad())
             return 2;
-        const bool sequence=bytes.compare(0,8,"RD50SEQ1")==0;
+        const bool paired=bytes.compare(0,8,"RD50AB01")==0;
+        const bool sequence=paired || bytes.compare(0,8,"RD50SEQ1")==0;
         if (!sequence && bytes.compare(0,8,"RD50PCM1") && bytes.compare(0,8,"RD50GAT1")) return 2;
         bytes.replace(0,8,"RD50PCM1");
         std::istringstream input(bytes);
@@ -106,20 +141,30 @@ inline int checkAudition(bool compare) {
             std::cout << "Audition boot unavailable\n";
             return 1;
         }
-        bytes.replace(0,8,sequence ? "RD50SEQ1" : "RD50GAT1");
+        bytes.replace(0,8,paired ? "RD50AB01" : sequence ? "RD50SEQ1" : "RD50GAT1");
         input.clear();
         input.str(bytes);
         if (!instrument.load(input)) {
-            std::cout << "Audition gate unavailable\n";
+            std::cout << (paired ? "Paired windows unavailable\n" : "Audition gate unavailable\n");
             return 1;
         }
         if (sequence) {
             bytes.replace(0,8,"RD50PCM1");
             input.clear();
             input.str(bytes);
-            if (!measureCycle(input,lengths)) {
+            CheckpointExecution reference;
+            Memory<4> payloads{};
+            if (!measureCycle(input,lengths,reference,payloads)) {
                 std::cout << "Audition reference unavailable\n";
                 return 1;
+            }
+            if (paired) {
+                if (!compareWindows(instrument,reference,lengths,payloads)) {
+                    std::cout << "Paired playback mismatch\n";
+                    return 1;
+                }
+                std::cout << "Audition windows=2 stereo=matched triggers=5\n";
+                return 0;
             }
         }
         if (!direct.prepare(48000)) return 2;
@@ -184,7 +229,8 @@ inline int checkAudition(bool compare) {
         return 0;
     }
     std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant");
-    if (varying && instrument.replayPeriod()==4) std::cout << " cycle=4";
+    if (varying && instrument.pairedWindows()) std::cout << " windows=2";
+    else if (varying && instrument.replayPeriod()==4) std::cout << " cycle=4";
     else if (varying && instrument.triggerSteps()) std::cout << " next-store=accepted";
     std::cout << '\n';
     return varying ? 0 : 1;
