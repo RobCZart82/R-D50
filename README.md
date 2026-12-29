@@ -58,7 +58,7 @@ With `--verify`, the helper passes the exact candidate bytes to `build/probe --c
 4. Extract `R-D50-Checkpoint-arm64.zip` from the [latest successful Core push](https://github.com/RobCZart82/R-D50/actions/workflows/test.yml?query=branch%3Amain+event%3Apush), or add `--checkpoint` to the local build command below. The macOS development bundle is ad hoc signed and has no notarization. Copy only `R-D50 Checkpoint.vst3` into `~/Library/Audio/Plug-Ins/VST3/` and rescan in native REAPER.
 5. Start with low monitor volume. Raw regions can contain abrupt transitions or DC. MIDI note 69 plays 48000 words per second at up to 1/16 gain. Note-off stops playback. Other notes transpose by equal-tempered semitones. This test rate has no implied hardware meaning.
 
-The build uses synthetic bytes in an isolated temporary home directory, checks three rejected inputs and tests both playback modes at three rates in both sample formats. No private input is needed for the build.
+The build uses synthetic bytes in an isolated temporary home directory, checks four rejected inputs and tests all three Checkpoint modes at three rates in both sample formats. No private input is needed for the build.
 
 ### Experimental Note On replay
 
@@ -73,6 +73,18 @@ This opt-in format (`RD50GAT1`) always verifies a note through the probe before 
 Each effective Note On replays the same frozen CPU and session state up to the **next** accepted AE92 write to F800. The replay restores work RAM and starts the chosen region on the note frame. The preflight rejects faults, opcode `0x15` (MOVM/MOVBK), and runs exceeding 64 additional instructions or the global 65536-step budget. No instruction-to-sample clock is assumed.
 
 This is a test of the playback path. The note triggers execution, but its pitch and velocity never enter firmware. The store payload does not select a waveform. Expect the same audio as direct audition for a successful replay. Use the same MIDI sequence and PCM selection to compare them.
+
+### Experimental four-store cycle
+
+Rebuild the probe and use a current Checkpoint bundle. With REAPER closed, choose 1–123 boot writes and a varying PCM range. For example, from the project root run
+
+```sh
+python3 tools/prepare_checkpoint.py /path/to/d50.zip 1 0 16384 --four-stores
+```
+
+This optional format (`RD50SEQ1`) preflights four more guarded writes before saving. Add `--replace` only if you intend to change an existing private selection. Each effective Note On advances to the next write, keeping the CPU and work RAM between events. The fourth write restores the boot snapshot. Note Off releases audio without rewinding. Stopping VST3 processing or preparing a new sample rate rewinds. As with other modes, the host adapter combines simultaneous events into the final action for each frame.
+
+Every transfer has the same 64-instruction bound and the entire cycle including boot must fit in 65536 instructions. The cycle length is an experimental playback choice. The firmware does not receive note numbers or choose PCM regions.
 
 ### Check an installed input without the ZIP
 
@@ -92,9 +104,9 @@ This reads the installed Checkpoint file once, checks its header and all three c
 
 Exit 0 means all five checks passed. Exit 1 means a comparison failed or the 127-store limit precluded the last three checks. Earlier comparison failures leave the other checks available. Exit 2 indicates a file, build or probe error. These are independent offline observations. Even five passes do not show that firmware receives MIDI or chooses a waveform.
 
-### Compare the two playback modes without replacing your input
+### Compare direct and experimental playback without replacing your input
 
-Rebuild the probe and pass either format over standard input. The comparison changes the format tag only in memory. It never writes to the original file and prints no sample values.
+Rebuild the probe and pass any Checkpoint format over standard input. The comparison changes the format tag only in memory. It never writes to the original file and prints no sample values.
 
 ```sh
 build/probe --compare-audition < "$HOME/Library/Application Support/R-D50/checkpoint.bin"
@@ -102,7 +114,9 @@ build/probe --compare-audition < "$HOME/Library/Application Support/R-D50/checkp
 
 The probe compares every stereo frame of the selected range on note 69 at 48 kHz. It then compares a single direct block with seven uneven gated blocks at 44.1, 48 and 96 kHz in float and double precision. This includes a delayed onset, a retrigger at a lower pitch, an obsolete note-off, a matching release and a final note that starts and stops on the same frame. At 48 kHz the probe also checks that the lower octave at half velocity reproduces the first note at half amplitude on every other frame.
 
-A successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6 triggers=3`. Each timeline must execute three gated replays, including the silent final note. The direct instrument must execute none. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
+For direct and single-store inputs a successful report includes the word count, the number of replay instructions per trigger and `stereo=matched timelines=6 triggers=3`. Each timeline must execute three gated replays, including the silent final note. The direct instrument must execute none. Exit 1 indicates an unavailable boot or gate, constant audio or a comparison failure. Exit 2 indicates invalid input or a processing error. Matching playback tests the shared instrument code only. It cannot establish hardware timing or firmware-controlled pitch.
+
+For a four-store input the probe compares direct playback with the advancing cycle. It independently steps a second CPU from the same boot point and reports four instruction counts as `cycle=...`. Each of the six timelines checks five triggers, including the first after wrap. Only counts are reported. The installed survey's selected poll and bit-flow checks focus on the first additional write.
 
 ### Continue from a private checkpoint offline
 

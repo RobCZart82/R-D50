@@ -41,7 +41,11 @@ public:
     unsigned blockReplays() const noexcept { return replays; }
     unsigned blockInstructions() const noexcept { return instructions; }
 
+    unsigned replayPeriod() const noexcept { return execution.replayPeriod(); }
+    unsigned replayPosition() const noexcept { return execution.replayPosition(); }
+
     void reset() noexcept {
+        execution.rewindPlayback();
         replays=instructions=0;
         releaseNote();
     }

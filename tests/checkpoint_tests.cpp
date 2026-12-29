@@ -105,10 +105,55 @@ int main() {
     bounded.replace(base+0xae96,10,"\x65\x00\xc0\xba\x01\x15\x00\x2c\x92\xae",10);
     CHECK(!playback(bounded));
 
+    // Advance a work-RAM counter and a register on every accepted transfer.
+    auto sequence=gated;
+    sequence.replace(0,8,"RD50SEQ1");
+    const Byte count[]={9,0xf0,0x12,0xc0,0xc1,0xc2,9,0xf1,0x12,0xc0,0x2c,0x92,0xae};
+    sequence.replace(base+0xae96,sizeof count,reinterpret_cast<const char*>(count),sizeof count);
+    std::istringstream offline(sequence);
+    CHECK(!execution.load(offline));
+    CHECK(playback(sequence) && execution.replayPeriod()==4 && !execution.step());
+    for (unsigned i=0; i<9; ++i) {
+        const auto trigger=execution.replayNext();
+        CHECK(trigger && trigger->instructions==6 && trigger->payload==1+i%4);
+        const auto pos=(i+1)%4;
+        CHECK(execution.bus()->work[0x12]==pos && execution.cpu()->registers[2]==pos);
+        CHECK(execution.writes()==1+pos && execution.steps()==14+6*pos);
+    }
+    execution.rewindPlayback();
+    CHECK(execution.bus()->work[0x12]==0 && execution.steps()==14 && execution.writes()==1);
+    auto limit=sequence;
+    limit[8]=123;
+    CHECK(playback(limit));
+    limit[8]=124;
+    CHECK(!playback(limit) && !execution.bus());
+    // DBNZ C reaches AE92 three more times and faults on the fourth attempt.
+    auto shortRun=sequence;
+    shortRun.replace(base+0xae38+11,5,"\xba\x04\x2c\x92\xae",5);
+    shortRun.replace(base+0xae96,7,"\x32\x02\x05\xff\x2c\x92\xae",7);
+    CHECK(!playback(shortRun) && !execution.cpu());
+    shortRun[base+0xae38+12]=5;
+    CHECK(playback(shortRun) && execution.writes()==1);
+
     CHECK(!synth.prepare(48000));
     CHECK(load(data) && synth.prepare(48000));
     const Note start{1,1,69,4,1};
     float l[8]{},r[8]{};
+    // A Note Off stops audio without rewinding the CPU. Only a transport
+    // reset, re-prepare or a complete cycle returns to the first transfer.
+    shortRun[base+0xae38+12]=4;
+    shortRun.replace(base+0xae98,2,"\x14\x00",2);
+    CHECK(load(shortRun) && synth.prepare(48000));
+    const Note pair[]={start,{2,1,69,4,0}};
+    for (unsigned index=0; index<5; ++index) {
+        CHECK(synth.process(l,r,4,pair,2));
+        CHECK(!synth.activeNote() && synth.blockReplays()==1);
+        CHECK(synth.blockInstructions()==(index==3 ? 4u : 3u));
+        CHECK(l[1]==0.0625f && r[2]==0 && synth.replayPosition()==(index+1)%4);
+    }
+    synth.reset();
+    CHECK(synth.replayPosition()==0 && synth.process(l,r,4,pair,2));
+    CHECK(synth.replayPosition()==1 && synth.prepare(96000) && !synth.replayPosition());
     // The preflight does not start audio. Only a Note On replays the CPU.
     CHECK(load(gated) && synth.prepare(48000));
     CHECK(synth.process(l,r,8,nullptr,0) && !synth.triggerSteps());

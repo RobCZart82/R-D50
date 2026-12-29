@@ -657,6 +657,27 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(p.stderr, b'')
         self.assertEqual(p.stdout, b'Audition words=2 replay=64 stereo=matched timelines=6 triggers=3\n')
 
+    def test_four_store_audition(self):
+        image = self.route_image()
+        image[-2:] = bytes([0x7f, 0xff])
+        config = b'RD50SEQ1' + header(1, 262142, 2)[8:]
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+5] = bytes([0xba, 4, 0x2c, 0x92, 0xae])
+        pos = 8192 + 0xae96
+        image[pos:pos+7] = bytes([0x32, 2, 0x14, 0, 0x2c, 0x92, 0xae])
+        for opcode, status, message in (([0x14, 0], 0, b'Checkpoint stereo=varying cycle=4'),
+                                        (UNSUPPORTED, 1, b'Checkpoint load failed')):
+            image[pos+2:pos+4] = bytes(opcode)
+            p = subprocess.run([PROBE, '--check-audition'], input=config+image,
+                               capture_output=True, timeout=10)
+            self.assertEqual((p.returncode, p.stdout, p.stderr), (status, message+b'\n', b''))
+            comparison = subprocess.run([PROBE, '--compare-audition'], input=config+image,
+                                        capture_output=True, timeout=10)
+            expected = (b'Audition gate unavailable\n' if status else
+                        b'Audition words=2 cycle=3,3,3,4 stereo=matched timelines=6 triggers=5\n')
+            self.assertEqual((comparison.returncode, comparison.stdout, comparison.stderr),
+                             (status, expected, b''))
+
     def test_checkpoint_note_gate(self):
         image = self.route_image()
         image[-2:] = bytes([0x7f, 0xff])

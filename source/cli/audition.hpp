@@ -6,23 +6,45 @@
 #include <string>
 
 namespace d50::experimental {
+using ReplayLengths=std::array<unsigned,4>;
+
+// Use ordinary offline stepping as a reference after bounded preflight.
+// Reserve exactly the same permissions, without using the playback loop.
+inline bool measureCycle(std::istream& directInput, ReplayLengths& lengths) {
+    CheckpointExecution reference;
+    if (!reference.load(directInput,4)) return false;
+    for (auto& length : lengths) {
+        const auto first=reference.steps();
+        const auto count=reference.writes();
+        while (reference.writes()==count) {
+            if (reference.steps()-first>=64) return false;
+            const auto report=reference.step();
+            if (!report || report->status!=Status::ran) return false;
+        }
+        length=reference.steps()-first;
+    }
+    return true;
+}
+
 // One direct block versus an unevenly partitioned gated performance. Place
 // the retrigger and release on boundaries and the first Note On inside a block.
 template<class Sample>
 bool compareTimeline(CheckpointInstrument& direct, CheckpointInstrument& gated, int rate,
-                     unsigned replay) {
+                     const ReplayLengths& lengths) {
     constexpr int frames=386;
     constexpr diagnostic::Note notes[]={{11,0,69,1,1}, {139,0,57,2,0.5f},
                                         {180,0,69,1,0}, {258,0,57,2,0},
                                         {258,0,69,3,1}, {258,0,69,3,0}};
     constexpr unsigned events=std::size(notes);
     std::array<Sample,frames> left{},right{},otherLeft{},otherRight{};
+    const unsigned period=gated.replayPeriod();
+    if (period!=1 && period!=4) return false;
     if (!direct.prepare(rate) || !gated.prepare(rate) ||
         !direct.process(left.data(),right.data(),frames,notes,events) ||
         direct.triggerSteps() || direct.blockReplays() || direct.blockInstructions())
         return false;
     int start=0;
-    unsigned next=0;
+    unsigned next=0, triggers=0;
     for (int end : {7,43,139,140,207,258,frames}) {
         diagnostic::Note local[events];
         unsigned count=0;
@@ -34,8 +56,10 @@ bool compareTimeline(CheckpointInstrument& direct, CheckpointInstrument& gated, 
             return false;
         // A Note On immediately followed by Note Off still runs the CPU.
         const unsigned expected=(end==43 || end==140 || end==frames) ? 1 : 0;
-        if (gated.blockReplays()!=expected || gated.blockInstructions()!=expected*replay)
-            return false;
+        const unsigned steps=expected ? lengths[triggers % period] : 0;
+        triggers+=expected;
+        if (gated.blockReplays()!=expected || gated.blockInstructions()!=steps ||
+            gated.replayPosition()!=triggers % period) return false;
         const bool held=end>11 && end<=258;
         if (bool(gated.triggerSteps())!=held || bool(gated.activeNote())!=held) return false;
         if (held && gated.activeNote()->id!=(end<=139 ? 1 : 2)) return false;
@@ -51,6 +75,16 @@ bool compareTimeline(CheckpointInstrument& direct, CheckpointInstrument& gated, 
     if (rate==48000)
         for (int offset=0; offset<258-139; offset+=2)
             if (left[139+offset]!=left[11+offset/2]*Sample(0.5)) return false;
+    if (period==4) {
+        // Cross the wrap and recheck the first sample after each retrigger.
+        const diagnostic::Note on{0,0,69,4,1};
+        for (unsigned index : {3u,0u}) {
+            if (!gated.process(otherLeft.data(),otherRight.data(),1,&on,1) ||
+                gated.blockReplays()!=1 || gated.blockInstructions()!=lengths[index] ||
+                gated.replayPosition()!=(index+1)%4 ||
+                otherLeft[0]!=left[11] || otherRight[0]!=right[11]) return false;
+        }
+    }
     return true;
 }
 
@@ -58,24 +92,35 @@ bool compareTimeline(CheckpointInstrument& direct, CheckpointInstrument& gated, 
 // At 48 kHz, note 69 consumes exactly one word per frame.
 inline int checkAudition(bool compare) {
     CheckpointInstrument instrument, direct;
+    ReplayLengths lengths{};
     if (compare) {
         // Read a non-seekable private input once. Only the format tag differs.
         std::string bytes(CheckpointExecution::packedSize,'\0');
         if (!std::cin.read(bytes.data(),bytes.size()) || std::cin.peek()!=EOF || std::cin.bad())
             return 2;
-        if (bytes.compare(0,8,"RD50PCM1") && bytes.compare(0,8,"RD50GAT1")) return 2;
+        const bool sequence=bytes.compare(0,8,"RD50SEQ1")==0;
+        if (!sequence && bytes.compare(0,8,"RD50PCM1") && bytes.compare(0,8,"RD50GAT1")) return 2;
         bytes.replace(0,8,"RD50PCM1");
         std::istringstream input(bytes);
         if (!direct.load(input)) {
             std::cout << "Audition boot unavailable\n";
             return 1;
         }
-        bytes.replace(0,8,"RD50GAT1");
+        bytes.replace(0,8,sequence ? "RD50SEQ1" : "RD50GAT1");
         input.clear();
         input.str(bytes);
         if (!instrument.load(input)) {
             std::cout << "Audition gate unavailable\n";
             return 1;
+        }
+        if (sequence) {
+            bytes.replace(0,8,"RD50PCM1");
+            input.clear();
+            input.str(bytes);
+            if (!measureCycle(input,lengths)) {
+                std::cout << "Audition reference unavailable\n";
+                return 1;
+            }
         }
         if (!direct.prepare(48000)) return 2;
     } else if (!instrument.load(std::cin)) {
@@ -118,20 +163,29 @@ inline int checkAudition(bool compare) {
             std::cout << "Audition constant\n";
             return 1;
         }
-        const auto replay=instrument.triggerSteps();
+        const bool sequence=instrument.replayPeriod()==4;
+        if (!sequence) lengths[0]=instrument.triggerSteps();
+        if (lengths[0]!=instrument.triggerSteps()) {
+            std::cout << "Audition replay mismatch\n";
+            return 1;
+        }
         for (int rate : {44100,48000,96000}) {
-            if (!compareTimeline<float>(direct,instrument,rate,replay) ||
-                !compareTimeline<double>(direct,instrument,rate,replay)) {
+            if (!compareTimeline<float>(direct,instrument,rate,lengths) ||
+                !compareTimeline<double>(direct,instrument,rate,lengths)) {
                 std::cout << "Audition timeline mismatch\n";
                 return 1;
             }
         }
-        std::cout << "Audition words=" << instrument.wordCount()
-                  << " replay=" << replay << " stereo=matched timelines=6 triggers=3\n";
+        std::cout << "Audition words=" << instrument.wordCount();
+        if (sequence)
+            std::cout << " cycle=" << lengths[0] << ',' << lengths[1] << ',' << lengths[2] << ',' << lengths[3];
+        else std::cout << " replay=" << lengths[0];
+        std::cout << " stereo=matched timelines=6 triggers=" << (sequence ? 5 : 3) << '\n';
         return 0;
     }
     std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant");
-    if (varying && instrument.triggerSteps()) std::cout << " next-store=accepted";
+    if (varying && instrument.replayPeriod()==4) std::cout << " cycle=4";
+    else if (varying && instrument.triggerSteps()) std::cout << " next-store=accepted";
     std::cout << '\n';
     return varying ? 0 : 1;
 }

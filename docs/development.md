@@ -2,6 +2,24 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Compare playback against a separately stepped cycle
+
+For RD50SEQ1, measure each interval with ordinary offline CPU stepping from the same boot point. Compare replay lengths, cycle positions and stereo playback at three rates in float and double precision. A fifth trigger checks wrap. Keep the existing reports for the two older formats.
+
+The previous probe rejected sequence comparison. The new synthetic test verifies a 3, 3, 3, 4 instruction cycle and rejection when the fourth transfer fails. All 17 C++ suites, 35 Python tests, 66 probe cases and 24 Linux VST3 host combinations passed. ASan and UBSan passed on the probe, checkpoint tests and all three Checkpoint host modes with leak checks off. Private 2.22 input and native REAPER remain unverified.
+
+## 2026-12-29 — Prepare and host-test the four-store Checkpoint mode
+
+The new `--four-stores` option requires the probe to confirm a varying signal and a complete four-store preflight before writing the private input. It cannot be combined with `--next-store`. The installed snapshot reader checks the tighter store limit. The VST3 smoke test rejects a synthetic fourth-transfer fault, then accepts the same fixture after the fault is removed.
+
+The preparation, staging and probe regressions failed before integration. All 11 targeted Python tests, the new probe case and all 18 Checkpoint Linux host combinations passed. Next compare a complete cycle with a separately stepped reference.
+
+## 2026-12-29 — Advance the experimental CPU through four consecutive Note Ons
+
+Add the opt-in RD50SEQ1 checkpoint. A cycle retains CPU registers, session permissions and work RAM between four guarded AE92 writes. Rewind on the fourth write, explicit reset or preparation. A Note Off stops the voice without rewinding the CPU. Validate all four transfers before accepting the input, with at most 64 instructions each and 65536 including boot. The four-event cycle is a software experiment only. Existing direct and single-store playback keep their behavior.
+
+New C++ tests initially failed to compile and now pass. They check a work-RAM counter and register across two wraps, different per-note instruction lengths, explicit reset, a missing fourth store and the 123 versus 124 boot-store limit. Next exercise the sequence in the probe and VST3 host.
+
 ## 2026-12-29 — Restore the control load in affected F9BF trials
 
 Repeat each aligned trial where both the selected load and the F800 output changed. Keep the trial poll and restore only the accumulator after the final paired AE9C load. Count recovered outputs separately from repeats that changed path. Include this offline check in the installed-input report without changing playback or the default bus.

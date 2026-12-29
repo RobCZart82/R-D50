@@ -8,6 +8,13 @@ namespace d50::experimental {
 // Packed local input and live reset state. A failed load invalidates the
 // previous run. A fault is terminal because a partial store cannot be replayed.
 class CheckpointExecution {
+    struct Snapshot {
+        Cpu processor;
+        F8Session session;
+        decltype(Bus::work) work;
+        unsigned completed, stores, period;
+    };
+
     struct State {
         std::unique_ptr<Bus> image;
         Cpu processor;
@@ -15,7 +22,7 @@ class CheckpointExecution {
         PcmRegion region;
         unsigned completed=0, stores=0;
         bool stopped=false;
-        std::unique_ptr<decltype(Bus::work)> frozenWork;
+        std::unique_ptr<Snapshot> boot;
 
         State(std::unique_ptr<Bus> bus, const F8Session& initial, PcmRegion selection)
             : image(std::move(bus)), processor(*image), session(initial), region(selection) {}
@@ -36,33 +43,42 @@ public:
         Byte payload;
     };
 
-    bool gated() const noexcept { return state && state->frozenWork; }
+    bool gated() const noexcept { return state && state->boot; }
+    unsigned replayPeriod() const noexcept { return gated() ? state->boot->period : 0; }
+    unsigned replayPosition() const noexcept { return gated() ? writes()-state->boot->stores : 0; }
 
-    // Only the experimental playback format reserves this one extra store.
-    // Copy the CPU and session, restore work RAM, and leave boot untouched.
+    void rewindPlayback() noexcept {
+        if (!gated()) return;
+        const auto& boot=*state->boot;
+        state->processor=boot.processor;
+        state->session=boot.session;
+        state->image->work=boot.work;
+        state->completed=boot.completed;
+        state->stores=boot.stores;
+    }
+
+    // Work RAM is the only mutable external memory after the guarded boot
+    // in bank 4. One-shot replay rewinds immediately. Sequence replay keeps
+    // CPU, work RAM and remaining permissions until the fourth transfer.
     std::optional<Trigger> replayNext() noexcept {
         if (!gated()) return {};
         auto& bus=*state->image;
-        // After AE92 in bank 4, tones are read-only and no sample, sequence
-        // or initialisation sink is armed. Work RAM is the only writable
-        // external memory. The session clears its temporary sink each step.
         if (bus.bank!=4 || bus.f9bfSample || bus.nextF8Store || bus.expectedForward ||
             bus.traceF8Write) return {};
-        auto cpu=state->processor;
-        auto session=state->session;
-        std::optional<Trigger> trigger;
-        for (unsigned i=1; i<=64 && steps()+i<=65536; ++i) {
+        for (unsigned i=1; i<=64 && steps()<65536; ++i) {
             // Exclude MOVM/MOVBK. One instruction can transfer 256 bytes.
-            if (bus.read(cpu.pc)==0x15) break;
-            const auto report=session.step(cpu,bus);
+            if (bus.read(state->processor.pc)==0x15) break;
+            const auto report=state->session.step(state->processor,bus);
             if (report.status!=Status::ran) break;
+            ++state->completed;
             if (report.transfer==F8Step::Transfer::ae92 && report.forwarded) {
-                trigger=Trigger{i,*report.forwarded};
-                break;
+                ++state->stores;
+                if (replayPosition()==replayPeriod()) rewindPlayback();
+                return Trigger{i,*report.forwarded};
             }
         }
-        bus.work=*state->frozenWork;
-        return trigger;
+        rewindPlayback();
+        return {};
     }
 
     // One instruction per call. The original 65536-step ceiling includes boot.
@@ -97,7 +113,8 @@ private:
         Memory<7> header{};
         if (!read(magic)) return false;
         const bool gate=playback && magic==Memory<8>{'R','D','5','0','G','A','T','1'};
-        if (gate) extraStores=1;
+        const bool sequence=playback && magic==Memory<8>{'R','D','5','0','S','E','Q','1'};
+        if (gate || sequence) extraStores=sequence ? 4 : 1;
         else if (magic!=Memory<8>{'R','D','5','0','P','C','M','1'}) return false;
         if (!read(header) || !header[0] || header[0]>127 ||
             extraStores>127u-header[0]) return false;
@@ -117,10 +134,18 @@ private:
         while (const auto report=step()) {
             if (report->status!=Status::ran) break;
             if (writes()!=header[0]) continue;
-            if (!gate) return true;
-            state->frozenWork=std::make_unique<decltype(Bus::work)>(state->image->work);
-            if (replayNext()) return true;
-            break;
+            if (!gate && !sequence) return true;
+            state->boot=std::make_unique<Snapshot>(Snapshot{state->processor,state->session,
+                state->image->work,steps(),writes(),extraStores});
+            // Validate the full cycle outside the callback. Its final store
+            // restores boot, so preflight never consumes the first Note On.
+            for (unsigned i=0; i<extraStores; ++i) {
+                if (!replayNext()) {
+                    state.reset();
+                    return false;
+                }
+            }
+            return true;
         }
         state.reset();
         return false;

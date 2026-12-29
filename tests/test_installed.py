@@ -29,7 +29,8 @@ class InstalledTests(unittest.TestCase):
             self.addCleanup(mock.stop)
 
     def test_exact_input(self):
-        for config in (header(127, 0, 262144), header(126, 262143, 1, next_store=True)):
+        for config in (header(127, 0, 262144), header(126, 262143, 1, next_store=True),
+                       header(123, 0, 2, four_stores=True)):
             data = config + self.payload
             self.dest.write_bytes(data)
             self.assertEqual(installed.read_input(), data)
