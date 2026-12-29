@@ -256,7 +256,7 @@ python3 tools/check.py /path/to/d50.zip --survey-f9bf
 2. With at least two writes, compare the entire observed prefix across the four reset and poll paths. A missing pair after the first store or a disagreement ends the survey.
 3. Run the seven F9BF trials on the internal path. If they stay aligned, test bit flow on the zero control at the earliest affected store after the first. When `later=0`, use the last store as a control.
 
-Exit 0 means the observed prefix passed comparison and the selected load passed the eight bit-flow trials. A later fault can still bound that prefix. Check `later` separately. A pass alone establishes neither a poll effect nor firmware-controlled audio. Exit 1 indicates insufficient writes or a failed comparison. Exit 2 indicates invalid arguments or probe input. The probe prints no payload bytes. When sharing results, omit the local SVG paths printed by the Python launcher.
+Exit 0 means the observed prefix passed comparison and the selected load passed the eight bit-flow trials. A later fault can still bound that prefix. Check `later` separately. A pass alone establishes neither a poll effect nor firmware-controlled audio. Exit 1 indicates insufficient writes or a failed comparison. Exit 2 indicates invalid arguments or probe input. The probe prints no payload bytes. The Python launcher omits local SVG paths for this survey.
 
 ### Test whether the final F9BF poll affects later writes
 

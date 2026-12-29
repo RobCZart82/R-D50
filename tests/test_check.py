@@ -1,3 +1,6 @@
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 import tempfile
 import unittest
 import zipfile
@@ -36,3 +39,19 @@ class InputTests(unittest.TestCase):
             custom = directory/'maker.svg'
             custom.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
             self.assertEqual(dict(check.panel_marks(directory)), dict(defaults, maker=custom))
+
+    def test_survey_omits_local_artwork_paths(self):
+        with patch.object(check, 'load', return_value=b'synthetic') as load, \
+                patch.object(check, 'panel_marks', return_value=[('maker', '/private/path')]) as marks, \
+                patch.object(check.subprocess, 'run') as run:
+            run.return_value.returncode = 1
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(check.main(['private.zip', '--survey-f9bf']), 1)
+            load.assert_called_once_with('private.zip')
+            marks.assert_not_called()
+            self.assertEqual(output.getvalue(), 'IC25 + IC22 v2.22 + IC30 OK: 9 bytes\n')
+            run.assert_called_once_with([check.root/'build'/'probe', '--survey-f9bf'], input=b'synthetic')
+            with redirect_stdout(output):
+                check.main(['private.zip', '--ae92-route', '2'])
+            self.assertIn('/private/path', output.getvalue())

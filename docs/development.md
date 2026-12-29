@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Keep local artwork paths out of the survey report
+
+The Python launcher skips artwork discovery for the survey while retaining ZIP verification, the probe exit code and the usual artwork report for other modes. A mocked launcher test checks these boundaries without a ROM. All 28 Python unit tests passed.
+
 ## 2026-12-29 — Select and verify a transfer from the discovered prefix
 
 The survey compares all observed stores and paired sources across four reset and poll paths. On agreement it runs the seven F9BF trials. The zero control then tests bit flow at the earliest affected later store, or the last store when there is no later effect. No shorter prefix is substituted for a failed comparison.
