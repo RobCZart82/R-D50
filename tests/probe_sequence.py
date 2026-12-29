@@ -792,6 +792,38 @@ class SequenceTests(unittest.TestCase):
         log = self.survey(image, 0)
         self.assertIn(b'stores=2 steps=20 PC=ae98 SP=0000 stop=unmapped read=f9bf', log)
 
+    def test_survey_selects_effect_or_last_store(self):
+        image = self.route_image()
+        image[8192+0x160] = image[0x160]
+        log = self.survey(image, 0)
+        self.assertIn(b'paths=4 writes=127 paired=126', log)
+        self.assertIn(b'F9BF stores=127 trials=7 first=7 later=0', log)
+        self.assertIn(b'AE92 target=127 source=0160', log)
+        self.assertIn(b'Flow preserved=8', log)
+        # Each bit changes the table index and the output at store two.
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+5] = bytes([0x24, 0x31, 0x2c, 0x92, 0xae])
+        log = self.survey(image, 0)
+        self.assertIn(b'later=7 earliest=2', log)
+        self.assertIn(b'AE92 target=2 source=0160', log)
+        self.assertIn(b'Flow preserved=8', log)
+
+    def test_survey_rejects_unstable_or_overwritten_transfer(self):
+        image = self.route_image()
+        log = self.survey(image, 1)
+        self.assertIn(b'first_difference=2', log)
+        self.assertNotIn(b'trials=', log)
+        self.assertNotIn(b'Flow', log)
+        image = self.route_image([0xb9, 0x7d])
+        image[8192+0x160] = image[0x160]
+        self.assertIn(b'Flow preserved=0 unchanged=8', self.survey(image, 1))
+        # One input takes a different path after the poll.
+        pos = 8192 + 0xae38 + 11
+        image[pos:pos+8] = bytes([3, 0xb8, 2, 0x14, 0, 0x2c, 0x92, 0xae])
+        log = self.survey(image, 1)
+        self.assertIn(b'diverged=1', log)
+        self.assertNotIn(b'Flow', log)
+
     def test_selected_ae92_route(self):
         image = self.route_image()
         self.assertEqual(self.route(image, 0, '2'),

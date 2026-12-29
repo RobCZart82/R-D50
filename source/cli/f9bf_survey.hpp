@@ -1,5 +1,8 @@
 #pragma once
-#include "experimental_checkpoint.hpp"
+#include "ae92_route.hpp"
+#include "f9bf_impact.hpp"
+#include "pcm_check.hpp"
+#include <string>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -38,5 +41,19 @@ inline unsigned pollPrefix(const Bus& initial) {
         std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
     std::cout << std::dec << '\n';
     return stores;
+}
+
+inline int surveyPoll(const Bus& initial) {
+    const auto count=pollPrefix(initial);
+    if (count<2) return 1;
+    // Keep the entire discovered prefix. Never shorten it to hide a mismatch.
+    const auto result=compareAE92(initial,std::to_string(count),true);
+    if (result) return result;
+    std::cout << std::dec;
+    unsigned earliest=0;
+    const auto status=checkPollImpact(initial,count,&earliest);
+    if (status) return status;
+    // If no later payload responded, test the last pair as a control.
+    return checkRoute(initial,earliest ? earliest : count,true);
 }
 }

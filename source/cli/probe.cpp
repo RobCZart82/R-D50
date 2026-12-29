@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
         return argc==3 ? d50::experimental::compareAE92(b,argv[2],sources) : 2;
     if (argc>1 && std::string_view(argv[1])=="--survey-f9bf") {
         if (argc!=2) return 2;
-        return d50::experimental::pollPrefix(b)>=2 ? 0 : 1;
+        return d50::experimental::surveyPoll(b);
     }
     if (argc>1 && std::string_view(argv[1])=="--f9bf-impact") {
         unsigned target=0;

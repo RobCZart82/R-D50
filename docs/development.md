@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Select and verify a transfer from the discovered prefix
+
+The survey compares all observed stores and paired sources across four reset and poll paths. On agreement it runs the seven F9BF trials. The zero control then tests bit flow at the earliest affected later store, or the last store when there is no later effect. No shorter prefix is substituted for a failed comparison.
+
+Tests first failed on the discovery-only implementation. They now cover selection of store 2 versus 127, mirror disagreement, a masked overwrite and a reconverging branch. All 17 C++ suites, 27 Python unit tests, 57 probe cases and 12 Linux host combinations passed. ASan and UBSan passed on the probe with leak checks off. A private 2.22 survey remains necessary. The tests do not identify a MIDI command or select PCM.
+
 ## 2026-12-29 — Discover the available F800 write prefix on a private reset
 
 Added the first stage of `--survey-f9bf`. Run the experimental internal reset with flat RAM, bank 4 and no extra polls. Count accepted AE92 stores up to 127 and stop on the first fault or the 65536-instruction limit. Report completed steps, PC, SP and fault direction and address without printing payloads.

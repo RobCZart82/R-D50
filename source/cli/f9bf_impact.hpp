@@ -85,7 +85,7 @@ struct PollImpact {
     }
 };
 
-inline int checkPollImpact(const Bus& initial, unsigned target) {
+inline int checkPollImpact(const Bus& initial, unsigned target, unsigned* earliest=nullptr) {
     if (target<2 || target>127) return 2;
     PollImpact impact;
     if (!impact.run(initial,target,0)) return 1;
@@ -98,6 +98,8 @@ inline int checkPollImpact(const Bus& initial, unsigned target) {
               << " diverged=" << impact.diverged
               << " paired=" << impact.paired << " address=" << impact.addressChanges
               << " data=" << impact.dataChanges << '\n';
-    return impact.diverged ? 1 : 0;
+    if (impact.diverged) return 1;
+    if (earliest) *earliest=impact.earliest;
+    return 0;
 }
 }
