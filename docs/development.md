@@ -2,6 +2,18 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Check the actual Note On transfer alongside playback
+
+Run `python3 tools/check_installed.py` from the checkout. Compile a temporary probe and check reset stability, installed playback, bit flow at the selected boot count plus one, and direct versus gated audio. Continue after a failed comparison and preserve its failure status. At 127 stores keep the survey and playback evidence and report the unavailable continuation.
+
+The integration test first failed to import the runner. A synthetic end-to-end run checked store 3 independently of the survey's store 127. All 17 C++ suites, 34 Python tests, 62 probe cases and 18 Linux host combinations passed. ASan and UBSan passed on the probe, checkpoint tests and both Checkpoint host modes with leak checks off. A real 2.22 report is still needed before drawing conclusions about the hardware.
+
+## 2026-12-29 — Validate the installed Checkpoint snapshot before execution
+
+Read one bounded snapshot of the installed private input. Reconstruct the header with the preparation helper and check IC25, IC22 and IC30 in order against the existing identities. This requires neither the original archive nor another copy on disk.
+
+Three synthetic tests first failed to import the reader and now pass. They cover both formats, the last PCM word, malformed headers, missing or wrong-sized files and independent corruption in each chip. Next feed the same verified snapshot to the survey, selected transfer and audio comparison.
+
 ## 2026-12-29 — Verify three triggers per timeline and the lower octave
 
 Check each block for the expected number of CPU continuations and instructions. Include a same-frame Note On and Off after release. At 48 kHz, compare even frames of the lower octave to the corresponding first-note frames at half amplitude. This also catches a shared pitch or gain error that direct and gated rendering could otherwise hide.

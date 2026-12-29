@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.compare_polls import compare
 from tools.prepare_checkpoint import header
+from tools.check_installed import run_checks
 
 PROBE = sys.argv.pop(1)
 FORWARD = ['--f9bf', '00', '--forward-f9bf']
@@ -581,6 +582,33 @@ class SequenceTests(unittest.TestCase):
         self.assertIn(b'PC=ae99 stop=unmapped read=f9bf extra=1 indexed=0 paired=0', run(0))
         image[pos+4:pos+6] = bytes([0x14, 0xfe])
         self.assertEqual(run(1, '65536').count(b'stop=limit'), 2)
+
+    def test_installed_route_and_playback(self):
+        image = self.route_image()
+        image[-2:] = bytes([0x7f, 0xff])
+
+        def check(config, status):
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(run_checks(PROBE, config+image), status, output.getvalue())
+            return output.getvalue()
+
+        config = header(2, 262142, 2, next_store=True)
+        # A mirror mismatch must not hide an independent successful audition.
+        report = check(config, 1)
+        self.assertIn('first_difference=2', report)
+        self.assertIn('AE92 target=3 ', report)
+        self.assertIn('Checkpoint stereo=varying next-store=accepted', report)
+        self.assertIn('triggers=3', report)
+        image[8192+0x160] = image[0x160]
+        report = check(config, 0)
+        self.assertIn('AE92 target=127 ', report)
+        self.assertIn('AE92 target=3 ', report)
+        self.assertEqual(report.count('Flow preserved=8'), 2)
+        report = check(header(127, 262142, 2), 1)
+        self.assertIn('Checkpoint stereo=varying', report)
+        self.assertIn('store limit', report)
+        self.assertNotIn('target=128', report)
 
     def test_compare_audition_takes_either_format(self):
         image = self.route_image()
