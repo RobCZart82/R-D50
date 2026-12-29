@@ -126,6 +126,8 @@ This read-only experiment ignores the saved playback selection after verifying t
 
 ### Optional LA32 bus hypothesis
 
+For a local run against the external model, see the [isolated LA32 experiment](experiments/la32/README.md). It forwards accepted writes and counts output activity without sending audio to the host.
+
 Use `python3 tools/check_installed.py --la32-bus` or `python3 tools/check.py /path/to/d50.zip --la32-bus` instead of the plain boundary check. This adds an observer only. It cannot grant access, send an interrupt or alter sound.
 
 Assume a linear F800–F9FF mapping for this report only. Below F9C0, `status` counts accepted reads, `low` counts even-address writes and `high` counts odd-address writes. `control` counts accepted accesses at F9C0–F9FF. `denied` counts rejected attempts anywhere in the range. Totals include initialization. `ae92` is a subset of low writes. A high count is not evidence that a voice started. See the [source review](docs/sources.md) for limitations.

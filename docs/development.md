@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Pin and verify the external LA32 build
+
+Stage verified copies of the two external source files in a temporary directory. Compile the isolated program, require the synthetic checks to pass, then optionally stream a locally verified private archive. Include the license text for the new GPLv3 adapter and document the separate build. No project-wide license change was made.
+
+The pinned source build passed. A changed source was rejected before compilation. All 17 C++ suites, 39 Python tests, 75 regular and sanitized probe cases and 30 Linux VST3 host combinations passed. The private ROM was unavailable. Next test the timing of committed words and compare the software clock with measured board timing before enabling feedback.
+
 ## 2026-12-29 — Run the optional LA32 model alongside a guarded CPU reset
 
 Add an isolated local C++17 experiment under experiments/la32. Feed accepted writes into the external chip with a provisional linear F800 base, D-550-style PCM window and one slot per completed instruction. Keep status reads under the original reset script. Count frames containing any nonzero channel without exporting samples. The ordinary plugin and CI have no external dependency.
