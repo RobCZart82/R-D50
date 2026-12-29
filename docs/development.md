@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Prepare and host-test the four-store Checkpoint mode
+
+The new `--four-stores` option requires the probe to confirm a varying signal and a complete four-store preflight before writing the private input. It cannot be combined with `--next-store`. The installed snapshot reader checks the tighter store limit. The VST3 smoke test rejects a synthetic fourth-transfer fault, then accepts the same fixture after the fault is removed.
+
+The preparation, staging and probe regressions failed before integration. All 11 targeted Python tests, the new probe case and all 18 Checkpoint Linux host combinations passed. Next compare a complete cycle with a separately stepped reference.
+
 ## 2026-12-29 — Advance the experimental CPU through four consecutive Note Ons
 
 Add the opt-in RD50SEQ1 checkpoint. A cycle retains CPU registers, session permissions and work RAM between four guarded AE92 writes. Rewind on the fourth write, explicit reset or preparation. A Note Off stops the voice without rewinding the CPU. Validate all four transfers before accepting the input, with at most 64 instructions each and 65536 including boot. The four-event cycle is a software experiment only. Existing direct and single-store playback keep their behavior.

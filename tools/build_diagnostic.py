@@ -61,6 +61,18 @@ def smoke(host, target, checkpoint):
         path.write_bytes(gated + image)
         subprocess.run([host, target], env=env, check=True, timeout=30)
 
+        # DBNZ C reaches only three more stores. The fourth must be
+        # checked at load, even if the host never plays that many notes.
+        cycle = header(1, 261888, 256, four_stores=True)
+        setup = 8192 + 0xae38 + 11
+        image[setup:setup+5] = bytes([0xba, 4, 0x2c, 0x92, 0xae])
+        image[start+4:start+11] = bytes([0x32, 2, 5, 255, 0x2c, 0x92, 0xae])
+        path.write_bytes(cycle + image)
+        subprocess.run(reject, env=env, check=True, timeout=30)
+        image[start+6:start+8] = bytes([0x14, 0])
+        path.write_bytes(cycle + image)
+        subprocess.run([host, target], env=env, check=True, timeout=30)
+
 
 def package_mac(bundle, host, checkpoint=False):
     """Only package known files from the signed bundle we just built."""

@@ -30,7 +30,8 @@ def read_input():
 
     first = int.from_bytes(data[9:12], 'little')
     length = int.from_bytes(data[12:15], 'little')
-    config = header(data[8], first, length, next_store=data.startswith(b'RD50GAT1'))
+    config = header(data[8], first, length, next_store=data.startswith(b'RD50GAT1'),
+                    four_stores=data.startswith(b'RD50SEQ1'))
     if config != data[:HEADER_SIZE]:
         raise ValueError('Unknown checkpoint format')
 

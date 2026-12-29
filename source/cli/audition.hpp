@@ -131,7 +131,8 @@ inline int checkAudition(bool compare) {
         return 0;
     }
     std::cout << "Checkpoint stereo=" << (varying ? "varying" : "constant");
-    if (varying && instrument.triggerSteps()) std::cout << " next-store=accepted";
+    if (varying && instrument.replayPeriod()==4) std::cout << " cycle=4";
+    else if (varying && instrument.triggerSteps()) std::cout << " next-store=accepted";
     std::cout << '\n';
     return varying ? 0 : 1;
 }
