@@ -582,6 +582,30 @@ class SequenceTests(unittest.TestCase):
         image[pos+4:pos+6] = bytes([0x14, 0xfe])
         self.assertEqual(run(1, '65536').count(b'stop=limit'), 2)
 
+    def test_compare_audition_takes_either_format(self):
+        image = self.route_image()
+        image[-2:] = bytes([0x7f, 0xff])
+
+        def run(config, status):
+            p = subprocess.run([PROBE, '--compare-audition'], input=config+image,
+                               capture_output=True, timeout=10)
+            self.assertEqual(p.returncode, status, p.stdout)
+            self.assertEqual(p.stderr, b'')
+            return p.stdout
+
+        # A late change after many blocks must count. No raw bytes or paths.
+        plain = header(1, 0, 262144)
+        gated = b'RD50GAT1'+plain[8:]
+        for config in (plain, gated):
+            self.assertEqual(run(config, 0), b'Audition words=262144 replay=4 stereo=matched\n')
+        self.assertEqual(run(header(1, 0, 128), 1), b'Audition constant\n')
+        self.assertEqual(run(b'INVALID!'+plain[8:], 2), b'')
+        self.assertEqual(run(plain[:-1], 2), b'')
+        self.assertEqual(run(plain+b'x', 2), b'')
+        self.assertEqual(run(header(127, 0, 2), 1), b'Audition gate unavailable\n')
+        image[8192+0xae96:8192+0xae98] = bytes(UNSUPPORTED)
+        self.assertEqual(run(plain, 1), b'Audition gate unavailable\n')
+
     def test_checkpoint_note_gate(self):
         image = self.route_image()
         image[-2:] = bytes([0x7f, 0xff])

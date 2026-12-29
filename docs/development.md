@@ -2,6 +2,12 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-29 — Compare full direct and gated PCM playback offline
+
+Added `--compare-audition` for one ordinary or gated packed input. Derive both playback modes in memory by changing only the format tag. Check every stereo pair at 48 kHz on note 69, require a replay only in the gated instance and verify silence after the last word. Leave the file unchanged.
+
+The CLI regression initially failed with the old probe. It covers variation at the final word, unknown tags, truncation, surplus input, constant samples, the store limit and a missing next write. Both formats passed on a synthetic 262144-word selection. Next check note boundaries across host block sizes.
+
 ## 2026-12-29 — Exercise direct and gated playback in the VST3 host
 
 The smoke test now rejects a gated input with no second store, then adds a synthetic indexed load and guarded write and repeats the host matrix. This runs for local modules and signed macOS bundles, including the unpacked archives. The staging regression first failed against the three original host calls and now checks all five in isolated temporary homes.
