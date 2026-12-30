@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-30 — Keep the lower ROM mirror through AE92
+
+Reproduced zero accepted stores on bank 5 at AE92. The experimental A14 selector now accepts bank 5 only when it maps AE92 to the lower ROM offset. The default checkpoint still requires bank 4. All 81 synthetic probe tests passed, including both lower banks across six candidate bits and four reset/poll paths. Physical A14 wiring remains unknown.
+
 ## 2026-12-30 — Follow P0 selection through the 127-store loop
 
 The previous forced-bank test left the selector unresolved. Added an opt-in ROM-only selector from reset and implemented the 01-prefixed SFR immediate and accumulator byte ALU groups. The forced comparisons remain independent controls. No extra peripheral writes are allowed.

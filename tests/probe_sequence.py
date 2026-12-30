@@ -768,6 +768,20 @@ class SequenceTests(unittest.TestCase):
                 self.assertIn(b'PC=0104' if 0xfe00 <= addr < 0xff00 else b'PC=0100',
                               result.stdout)
 
+    def test_port_lower_mirror(self):
+        image = self.boundary_image(127)
+        pos = 8192 + 0xae98
+        image[pos:pos+3] = bytes([0x2c, 0, 0x80])
+        image[8192+0x8000:8192+0x8002] = bytes(UNSUPPORTED)
+        for bit in (0, 1, 2, 3, 4, 6):
+            for bank, bits in ((4, 0x20), (5, 0x20 | (1 << bit))):
+                for base in (0, 8192):
+                    image[base:base+2] = bytes([253, 0])
+                    image[base+253:base+256] = bytes([43, 0, bits])
+                out = self.discover(image, 0, '--port-window', '--eram-a14', str(bit))
+                self.assertEqual(out.count(b'writes=127'), 4)
+                self.assertEqual(out.count(f'bank={bank} stop=unsupported'.encode()), 4)
+
     def test_port_rom_window(self):
         flag = '--port-window'
         image = self.boundary_image(127)

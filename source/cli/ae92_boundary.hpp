@@ -142,7 +142,8 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
         auto bus=std::make_unique<Bus>(initial);
         if (mirror)
             std::copy_n(bus->firmware.begin(),bus->internal.size(),bus->internal.begin());
-        const auto options=prepareCheckpoint(*bus,127,polls);
+        auto options=prepareCheckpoint(*bus,127,polls);
+        options.allowLowerRomMirror=a14Bit.has_value();
         auto session=F8Session::create(*bus,options);
         if (!session) return 2;
         Cpu cpu(*bus);

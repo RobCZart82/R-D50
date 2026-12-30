@@ -20,3 +20,5 @@ ROM entry after 127 writes does not establish a full boot. Compare
 first divergent accesses across runs before promoting any wiring.
 Only FE00–FEFF routes to CPU internal RAM on absolute data access.
 Unknown external addresses retain diagnostic stops.
+
+The A14 experiment accepts the AE92 loop in lower ROM banks 4 and 5. The ordinary checkpoint remains restricted to bank 4.
