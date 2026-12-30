@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-30 — Trace the blocked E701 transaction
+
+Added `--port-window --trace-e7` for E700–E703 bus metadata. Each event records reset mapping, poll count, step, PC, SP, selected bank, direction, address and acceptance. Synthetic paths exercise accepted E702/E703 writes followed by either a denied E701 read or write at 81F4. All four summaries match the uninstrumented control byte for byte. All 82 probe and 41 Python tests passed. Next compare a private 2.22 trace with IC28 wiring before enabling a response.
+
 ## 2026-12-30 — Exercise LA32 output independently of boot
 
 Added a ROM-free output control to the isolated adapter. It drives a synthetic partial through accepted bus bytes and checks 512 frames against idle. The first run stayed silent until the group gain was programmed. The pinned local model then produced 479 nonzero frames and 443 output changes, with zero of either at idle. The standalone verification passed. This does not establish D-50 timing or firmware audio.

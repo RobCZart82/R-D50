@@ -768,6 +768,31 @@ class SequenceTests(unittest.TestCase):
                 self.assertIn(b'PC=0104' if 0xfe00 <= addr < 0xff00 else b'PC=0100',
                               result.stdout)
 
+    def test_e7_port_trace(self):
+        flag = '--port-window'
+        image = self.boundary_image(127)
+        for base in (0, 8192):
+            image[base:base+2] = bytes([253, 0])
+            image[base+253:base+256] = bytes([43, 0, 0x20])
+        pos = 8192 + 0xae98
+        image[pos:pos+3] = bytes([44, 0, 0x21])
+        image[8192+0x2100:8192+0x2106] = bytes([43, 0, 0xa0, 44, 0, 0x80])
+        pos = 8192 + 0xc000
+        image[pos:pos+11] = bytes([9, 0xf1, 2, 0xe7, 9, 0xf1, 3, 0xe7, 44, 0xf4, 0x81])
+        for opcode, direction in ((0xf1, b'write'), (0xf0, b'read')):
+            image[pos+500:pos+504] = bytes([9, opcode, 1, 0xe7])
+            control = self.discover(image, 0, flag)
+            traced = self.discover(image, 0, flag, '--trace-e7')
+            rows = traced.splitlines(keepends=True)
+            self.assertEqual(b''.join(r for r in rows if not r.startswith(b'E7 ')), control)
+            events = [r for r in rows if r.startswith(b'E7 ')]
+            self.assertEqual(len(events), 12)
+            for i in range(0, 12, 3):
+                self.assertIn(b'write=e702 accepted=1', events[i])
+                self.assertIn(b'write=e703 accepted=1', events[i+1])
+                self.assertIn(b'PC=81f4 SP=0000 bank=6 '+direction+b'=e701 accepted=0', events[i+2])
+        self.assertEqual(self.discover(image, 2, flag, '--trace-e7', '--trace-e7'), b'')
+
     def test_port_lower_mirror(self):
         image = self.boundary_image(127)
         pos = 8192 + 0xae98
