@@ -18,6 +18,13 @@ def check(image, code, message=b''):
 
 fixture = SequenceTests()
 data = fixture.boundary_image(127)
+# Distinct target, rate and direction on the two slots expose swapped bytes.
+pattern = bytearray(data)
+setup = bytes(b for i, v in enumerate((0xa5, 0x31, 0x13, 0x72, 0x49))
+              for b in (0xb9, v, 9, 0xf1, i, 0xf8))
+setup += bytes([9, 0xf0, 0xbf, 0xf9, 0x2c, 0x38, 0xae])
+pattern[0x108:0x108+len(setup)] = setup
+check(pattern, 0, b'Shadow steps=524 ae92=127 low=132 high=2 frames=16 nonzero=0\n')
 check(data, 0, b'Shadow steps=519 ae92=127 low=132 high=2 frames=16 nonzero=0\n')
 check(fixture.boundary_image(126), 1,
       b'Shadow steps=516 ae92=126 low=131 high=2 frames=16 nonzero=0\n')

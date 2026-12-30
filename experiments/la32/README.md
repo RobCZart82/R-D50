@@ -19,6 +19,8 @@ The existing chip identity checks run before private data enters the executable 
 
 The internal reset path uses flat RAM, bank 4 and zero extra polls. Accepted writes in F800–F9FF reach the external model at offsets 0–1FF. The model receives no rejected writes. All writes from one instruction precede a single slot tick. There is no clock calibration, IRQ feedback, MIDI delivery, or post-boot audio rendering. Status reads still come from the scripted reset. The PCM window and XOR are provisional D-550-inspired choices. Treat nonzero output as activity only.
 
+The shadow checks the first two ramp words three slots after the five-byte batch. A mismatch returns 2 without exposing register data. The synthetic test uses distinct values for each byte.
+
 ## Licensing and provenance
 
 The new adapter and scripts in this directory are GPL-3.0-only. See [COPYING](COPYING). This scope leaves existing R-D50 files unchanged. No project-wide license is inferred.

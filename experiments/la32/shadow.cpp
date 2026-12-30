@@ -47,13 +47,30 @@ int run(Bus& bus) {
     Cpu cpu(bus);
     cpu.f8Sink=&model;
     unsigned steps=0, stores=0;
+    std::optional<Memory<5>> expected;
+    unsigned due=0;
+    bool verified=false;
     while (steps<checkpointStepLimit && stores<127) {
         const auto report=session->step(cpu,bus);
         if (report.status!=Status::ran) break;
         ++steps;
         model.tick();
+        if (report.sequence) {
+            expected=report.sequence;
+            due=steps+3; // Include the extra slot at the frame boundary.
+        }
+        if (expected && steps==due) {
+            for (unsigned slot=0; slot<2; ++slot) {
+                const auto& ramp=model.chip.voice(slot).regs.ramp[0];
+                const auto low=(*expected)[slot*2];
+                if (ramp.rate!=(low&127) || ramp.down!=bool(low&128) ||
+                    ramp.target!=(*expected)[slot*2+1]) return 2;
+            }
+            verified=true;
+        }
         if (report.transfer==F8Step::Transfer::ae92) ++stores;
     }
+    if (stores==127 && !verified) return 2;
     std::cout << "Shadow steps=" << steps << " ae92=" << stores
               << " low=" << model.low << " high=" << model.high
               << " frames=" << model.frames << " nonzero=" << model.nonzero << '\n';
