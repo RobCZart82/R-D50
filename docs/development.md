@@ -2,6 +2,16 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-30 — Separate the IC28 LCD and reverb paths
+
+The [D-50 Service Notes](https://www.deepsonic.ch/deep/docs_manuals/roland_d-50_service_manual_small.pdf) (May 1987, IC data pp. 7–8 and main board p. 17) show two distinct interfaces on IC28 (HG61H25B18F).
+
+- LCD unit 15029451 uses parallel outputs O0–O7 (42–49), RS (40) and EC (41).
+- IC28 SCK (68) and SXD (69) feed IC9 reverb SCK (26) and SXD (25). IC9 BUSY (24) returns to IC28 (70). The IC9 table describes a serial parity error. Do not treat this as LCD readiness.
+- IC28 samples AD7–AD0 (13–20, bidirectional) with ALE (21), alongside A15–A8 (25–32), WR (22) and RD (23). A7–A0 (4–11) are outputs. These pins do not prove four unique E7 registers or their functions.
+
+Keep the PC 81F4 write to E701 unmapped. Compare the private 2.22 E7 transaction order with LCD RS/EC and reverb SCK activity on hardware before assigning semantics. The synthetic read case tests logging only.
+
 ## 2026-12-30 — Trace the blocked E701 transaction
 
 Added `--port-window --trace-e7` for E700–E703 bus metadata. Each event records reset mapping, poll count, step, PC, SP, selected bank, direction, address and acceptance. Synthetic paths exercise accepted E702/E703 writes followed by either a denied E701 read or write at 81F4. All four summaries match the uninstrumented control byte for byte. All 82 probe and 41 Python tests passed. Next compare a private 2.22 trace with IC28 wiring before enabling a response.
