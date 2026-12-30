@@ -734,6 +734,40 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(self.discover(image, 2, flag, '127'), b'')
         self.assertEqual(self.discover(image+b'x', 2, flag), b'')
 
+    def test_experimental_eram(self):
+        flag = '--port-window'
+        image = bytearray(8192 + 65536 + 524288)
+        for bit in ('5', '7', '8', '-1', '00'):
+            self.assertEqual(self.discover(image, 2, flag, '--eram-a14', bit), b'')
+        # Write distinct bytes to both tone pages. Read each page into P1.
+        code = []
+        for bank in (0, 1):
+            code += [0x2b, 0, bank, 0xb9, 0x31+bank, 9, 0xf1, 0xff, 0xbf]
+        for bank in range(8):
+            pins = (bank & 1) | ((bank & 2) << 6) | ((bank & 4) << 3)
+            code += [0x2b, 0, pins, 9, 0xf0, 0xff, 0xbf, 0x22, 1]
+        code += UNSUPPORTED
+        for base in (0, 8192):
+            image[base:base+2] = bytes([0, 1])
+            image[base+256:base+256+len(code)] = bytes(code)
+        image[8192+0xbfff] = 0x45
+        image[8192+0xffff] = 0x67
+        out = self.discover(image, 1, flag, '--eram-a14', '0', '--trace-sfr')
+        rows = [r for r in out.splitlines() if b'addr=ff01 ' in r]
+        values = ['31', '32', 'ff', 'ff', '45', '45', '67', '67']
+        self.assertEqual(len(rows), 32)
+        for i, row in enumerate(rows):
+            self.assertIn(f'bank={i%8} '.encode(), row)
+            self.assertTrue(row.endswith(('new='+values[i%8]).encode()), row)
+
+    def test_internal_ram_bounds(self):
+        for addr in (0xe000, 0xe704, 0xf3ff, 0xfdff, 0xfe00, 0xfeff, 0xff00):
+            for op in (0xf0, 0xf1):
+                code = [9, op, addr & 255, addr >> 8, *UNSUPPORTED]
+                result = self.timeline(code, [])
+                self.assertIn(b'PC=0104' if 0xfe00 <= addr < 0xff00 else b'PC=0100',
+                              result.stdout)
+
     def test_port_rom_window(self):
         flag = '--port-window'
         image = self.boundary_image(127)
