@@ -21,6 +21,8 @@ The internal reset path uses flat RAM, bank 4 and zero extra polls. Accepted wri
 
 The shadow checks the first two ramp words three slots after the five-byte batch. A mismatch returns 2 without exposing register data. The synthetic test uses distinct values for each byte.
 
+The verifier also runs `--output-control` without input. It requires silence at idle and more than 16 changing and 16 nonzero frames in a 512-frame synthetic partial test. This bypasses the firmware and checks the adapter and model only.
+
 ## Licensing and provenance
 
 The new adapter and scripts in this directory are GPL-3.0-only. See [COPYING](COPYING). This scope leaves existing R-D50 files unchanged. No project-wide license is inferred.

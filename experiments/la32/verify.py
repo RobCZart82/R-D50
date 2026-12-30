@@ -16,6 +16,7 @@ def check(image, code, message=b''):
         raise SystemExit('Unexpected external model result')
 
 
+subprocess.run([executable, "--output-control"], check=True, stdin=subprocess.DEVNULL, timeout=10)
 fixture = SequenceTests()
 data = fixture.boundary_image(127)
 # Distinct target, rate and direction on the two slots expose swapped bytes.

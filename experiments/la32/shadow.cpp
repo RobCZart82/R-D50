@@ -4,6 +4,7 @@
 #include "la32.h"
 #include <iostream>
 #include <memory>
+#include <string_view>
 
 namespace {
 using namespace d50;
@@ -35,6 +36,35 @@ struct Shadow final : Cpu::F8WriteSink {
         }
     }
 };
+
+// Independent synthetic control. No firmware or PCM input.
+bool outputControl(bool active) {
+    Shadow model;
+    auto word=[&](unsigned reg, Word value, unsigned slot=0) {
+        const Word address=0xf800+reg*64+slot*2;
+        model.accepted(address,Byte(value));
+        model.tick();
+        model.accepted(address+1,Byte(value>>8));
+        for (int i=0;i<3;++i) model.tick();
+    };
+    if (active) {
+        word(5,0xf800,2); // Group zero gain target and initial state
+        word(5,0x7c00,7);
+        word(1,0xfa70);
+        word(4,7);
+        word(2,0xcb7f);
+        word(3,0x9100);
+        word(0,0);
+    }
+    auto previous=model.chip.currentOutput();
+    unsigned changes=0;
+    for (unsigned i=0;i<512;++i) {
+        do model.tick(); while (model.chip.cycle()!=0);
+        if (previous!=model.chip.currentOutput()) ++changes;
+        previous=model.chip.currentOutput();
+    }
+    return active ? changes>16 && model.nonzero>16 : !changes && !model.nonzero;
+}
 
 int run(Bus& bus) {
     auto options=prepareCheckpoint(bus,127,0);
@@ -78,7 +108,10 @@ int run(Bus& bus) {
 }
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc==2 && std::string_view(argv[1])=="--output-control")
+        return outputControl(false) && outputControl(true) ? 0 : 1;
+    if (argc!=1) return 2;
     auto bus=std::make_unique<d50::Bus>();
     auto read=[](auto& block) {
         return bool(std::cin.read(reinterpret_cast<char*>(block.data()),block.size()));

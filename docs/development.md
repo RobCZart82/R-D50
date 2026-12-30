@@ -2,6 +2,10 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-30 — Exercise LA32 output independently of boot
+
+Added a ROM-free output control to the isolated adapter. It drives a synthetic partial through accepted bus bytes and checks 512 frames against idle. The first run stayed silent until the group gain was programmed. The pinned local model then produced 479 nonzero frames and 443 output changes, with zero of either at idle. The standalone verification passed. This does not establish D-50 timing or firmware audio.
+
 ## 2026-12-30 — Detect disconnected LA32 writes
 
 The isolated shadow now compares both decoded ramp registers against the captured F800–F803 bytes after three slot ticks. A synthetic CPU program sends different rates, directions and targets. The pinned model passed and removing writeFromBus failed the test. The 41 Python tests passed. No register values are printed. This verifies delivery only. Firmware audio remains unconfirmed.
