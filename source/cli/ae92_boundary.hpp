@@ -135,7 +135,8 @@ struct BoundaryRun {
 };
 
 inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
-                           std::optional<Byte> a14Bit={}, bool traceE7=false) {
+                           std::optional<Byte> a14Bit={}, bool traceE7=false,
+                           cli::E701ExperimentConfig config={}) {
     if (a14Bit) std::cout << "Experimental A14=P0." << unsigned(*a14Bit)
                           << " A15=P0.7 A16=P0.5 empty-card=ff\n";
     bool all=true;
@@ -149,6 +150,7 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
         auto session=F8Session::create(*bus,options);
         if (!session) return 2;
         Cpu cpu(*bus);
+        bus->ic28.startE701Probe(config.mode,config.allowReadback,config.maxE701Writes);
         if (traceE7) {
             e7.mirror=mirror;
             e7.polls=polls;
@@ -198,6 +200,11 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
                                   stop==Status::unsupported ? "unsupported" : "stack");
         if (cpu.unmappedData)
             std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
+        if (config.mode!=E701ProbeMode::Reject)
+            std::cout << std::dec << " e701=" << cli::toString(config.mode)
+                      << " readback=" << config.allowReadback
+                      << " acceptedWrites=" << bus->ic28.e701Writes()
+                      << " limitHit=" << bus->ic28.e701LimitHit();
         std::cout << std::dec << '\n';
         all &= entry!=0;
     }
