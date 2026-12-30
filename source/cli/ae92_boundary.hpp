@@ -43,7 +43,11 @@ struct BoundaryRun {
     // Include the faulting PC. The two paths together fit the global step budget.
     std::vector<Word> after126, after127;
 
-    bool run(const Bus& initial, unsigned mirror, unsigned polls, unsigned limit, bool observe) {
+    unsigned entry=0;
+    Word entrySp=0;
+
+    bool run(const Bus& initial, unsigned mirror, unsigned polls, unsigned limit, bool observe,
+             unsigned entryBank=0) {
         auto bus=std::make_unique<Bus>(initial);
         if (mirror)
             std::copy_n(bus->firmware.begin(),bus->internal.size(),bus->internal.begin());
@@ -56,8 +60,15 @@ struct BoundaryRun {
         while (steps<checkpointStepLimit) {
             pc=cpu.pc;
             sp=cpu.sp;
-            if (limit==127 && writes==126) after126.push_back(pc);
-            if (writes==127) after127.push_back(pc);
+            // Change only the first fetch at 8000 after all 127 guarded stores.
+            // Keep that mapping for the rest of this isolated run.
+            if (entryBank && !entry && writes==127 && pc==0x8000) {
+                entry=steps;
+                entrySp=sp;
+                bus->bank=Byte(entryBank);
+            }
+            if (!entryBank && limit==127 && writes==126) after126.push_back(pc);
+            if (!entryBank && writes==127) after127.push_back(pc);
             const auto report=session->step(cpu,*bus);
             stop=report.status;
             if (stop!=Status::ran) {
@@ -75,8 +86,13 @@ struct BoundaryRun {
             pc=cpu.pc;
             sp=cpu.sp;
         }
-        std::cout << "Boundary mirror=" << mirror << " polls=" << polls
-                  << " limit=" << limit << " writes=" << writes << " steps=" << steps
+        if (entryBank && !entry) return true;
+        if (entryBank)
+            std::cout << "Window mirror=" << mirror << " polls=" << polls << " bank=" << entryBank;
+        else
+            std::cout << "Boundary mirror=" << mirror << " polls=" << polls
+                  << " limit=" << limit << " writes=" << writes;
+        std::cout << " steps=" << steps
                   << std::hex << std::setfill('0') << " PC=" << std::setw(4) << pc
                   << " SP=" << std::setw(4) << sp << " stop="
                   << (stop==Status::ran ? "limit" : stop==Status::unmapped ? "unmapped" :
@@ -115,6 +131,28 @@ struct BoundaryRun {
                trial.stores[126]==Store{steps,sp,*attempted};
     }
 };
+
+// Compare two independent resets. A paired entry says nothing about which
+// bank the physical board selects or whether either continuation is valid.
+inline int compareWindow(const Bus& initial) {
+    bool all=true;
+    for (unsigned mirror : {0u,1u}) {
+        for (unsigned polls : {0u,1u}) {
+            BoundaryRun lower, upper;
+            if (!lower.run(initial,mirror,polls,127,false,4) ||
+                !upper.run(initial,mirror,polls,127,false,6)) return 2;
+            const bool paired=lower.entry && lower.entry==upper.entry &&
+                              lower.entrySp==upper.entrySp && lower.stores==upper.stores;
+            std::cout << "Window mirror=" << mirror << " polls=" << polls << " paired=" << paired;
+            if (paired)
+                std::cout << " entry=" << lower.entry << " SP=" << std::hex
+                          << std::setw(4) << std::setfill('0') << lower.entrySp << std::dec;
+            std::cout << '\n';
+            all &= paired;
+        }
+    }
+    return all ? 0 : 1;
+}
 
 inline int compareBoundary(const Bus& initial, bool observe) {
     bool all=true;

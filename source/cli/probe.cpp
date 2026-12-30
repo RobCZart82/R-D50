@@ -166,6 +166,8 @@ int main(int argc, char** argv) {
     };
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
+    if (argc>1 && std::string_view(argv[1])=="--compare-8000")
+        return argc==2 ? d50::experimental::compareWindow(b) : 2;
     const bool observeLa32=argc>1 && std::string_view(argv[1])=="--la32-bus";
     if (observeLa32 || (argc>1 && std::string_view(argv[1])=="--ae92-boundary"))
         return argc==2 ? d50::experimental::compareBoundary(b,observeLa32) : 2;
