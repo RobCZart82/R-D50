@@ -34,6 +34,19 @@ struct Cpu {
     std::optional<Word> unmappedData;
     std::optional<Byte> attemptedWrite;
     Memory<256> sfr{}, shortRam{};
+    struct SfrObserver {
+        virtual void write(Byte offset, Byte previous, Byte value)=0;
+        virtual ~SfrObserver()=default;
+    };
+    SfrObserver* sfrObserver=nullptr;
+    void writeSfr(Byte offset, Byte value) {
+        if (sfrObserver) sfrObserver->write(offset,sfr[offset],value);
+        sfr[offset]=value;
+    }
+    void writeShort(Byte addr, Byte value) {
+        if (addr<0x20) writeSfr(addr,value);
+        else internalByte(addr)=value;
+    }
     RegisterFile registers;
     enum class RamLayout { flat, registerBanks };
     RamLayout layout;
@@ -50,8 +63,8 @@ struct Cpu {
         return Word(shortByte(addr) | (shortByte(addr+1) << 8));
     }
     void setShortWord(Byte addr, Word value) {
-        shortByte(addr)=Byte(value);
-        shortByte(addr+1)=Byte(value >> 8);
+        writeShort(addr,Byte(value));
+        writeShort(addr+1,Byte(value >> 8));
     }
     static Flags::WordOp wordOperation(Byte opcode) {
         return (opcode & 3)==1 ? Flags::WordOp::add :
@@ -97,17 +110,21 @@ struct Cpu {
     };
     F8WriteSink* f8Sink=nullptr;
 
+    static constexpr bool isInternalRam(Word address) {
+        return address>=0xfe00 && address<0xff00;
+    }
+
     // FE00..FEFF is internal data RAM. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
     std::optional<Byte> load(Bus& b, Word address) {
-        if ((address >> 8)==0xfe) return internalByte(Byte(address));
+        if (isInternalRam(address)) return internalByte(Byte(address));
         const auto value=b.readData(address);
         if (observer && address>=0xe000) observer->access(address,false,value.has_value());
         if (!value) unmappedData=address;
         return value;
     }
     bool store(Bus& b, Word address, Byte value) {
-        if ((address >> 8)==0xfe) {
+        if (isInternalRam(address)) {
             internalByte(Byte(address))=value;
             return true;
         }
@@ -128,7 +145,7 @@ struct Cpu {
         const Word address=pair(ptr);
         const bool update=selector<4;
         const bool writes=operation==4 || (memoryDst && operation!=15);
-        if (update && writes && layout==RamLayout::registerBanks && (address>>8)==0xfe) {
+        if (update && writes && layout==RamLayout::registerBanks && isInternalRam(address)) {
             // No established ordering for a store into the live pointer.
             auto& byte=internalByte(Byte(address));
             if (&byte==&registers[ptr] || &byte==&registers[ptr+1])
@@ -217,7 +234,7 @@ struct Cpu {
         do {
             // Do not guess the ordering of a store into its own live counter
             // or pointer. In particular rewriting C could make this loop unbounded.
-            if (layout==RamLayout::registerBanks && (pair(DE) >> 8)==0xfe) {
+            if (layout==RamLayout::registerBanks && isInternalRam(pair(DE))) {
                 auto& dest=internalByte(Byte(pair(DE)));
                 if (&dest==&counterC() || &dest==&registers[DE] || &dest==&registers[DE+1] ||
                     (block && (&dest==&registers[HL] || &dest==&registers[HL+1])))
@@ -296,11 +313,18 @@ struct Cpu {
         }
     }
 
-    Status bitOperation(const Bus& b, Byte mode, Byte& target, unsigned length) {
+    Status bitOperation(const Bus& b, Byte mode, Byte& target, unsigned length,
+                        std::optional<Byte> offset={}) {
         const Byte mask=Byte(1u << (mode & 7));
         bool bit=(target & mask)!=0;
         const auto result=bitOperation(b,mode,bit,length);
-        if (result==Status::ran && bit!=bool(target & mask)) target^=mask;
+        const bool changed=bit!=bool(target & mask);
+        const unsigned op=mode >> 4;
+        if (result==Status::ran && (changed || op==1 || op==8 || op==9)) {
+            const Byte value=changed ? Byte(target^mask) : target;
+            if (offset) writeSfr(*offset,value);
+            else target=value;
+        }
         return result;
     }
 
@@ -393,7 +417,8 @@ struct Cpu {
             if (immediate) {
                 const auto value=b.read(Word(pc+3));
                 if (!value) return Status::unmapped;
-                sfr[*addr]=flags.apply(*mode&7,sfr[*addr],*value);
+                const Byte result=flags.apply(*mode&7,sfr[*addr],*value);
+                if ((*mode&7)!=7) writeSfr(*addr,result);
             } else {
                 accumulator()=flags.apply(*mode&7,accumulator(),sfr[*addr]);
             }
@@ -446,7 +471,7 @@ struct Cpu {
             if (!addr) return Status::unmapped;
             auto& target=shortByte(*addr);
             Byte old=target;
-            if (*op!=0x20) target=accumulator();
+            if (*op!=0x20) writeShort(*addr,accumulator());
             if (*op!=0x22) accumulator()=old;
             pc+=2;
             return Status::ran;
@@ -502,7 +527,9 @@ struct Cpu {
         if (*op==0x26 || *op==0x27) { // INC/DEC saddr
             const auto addr=b.read(Word(pc+1));
             if (!addr) return Status::unmapped;
-            adjustByte(shortByte(*addr),*op==0x27);
+            Byte value=shortByte(*addr);
+            adjustByte(value,*op==0x27);
+            writeShort(*addr,value);
             pc+=2;
             return Status::ran;
         }
@@ -605,8 +632,7 @@ struct Cpu {
             if (!operand) return Status::unmapped;
             auto& target=shortByte(*operand);
             const Byte mask=Byte(1u << (*op & 7));
-            if (*op & 0x10) target |= mask;
-            else target &= ~mask;
+            writeShort(*operand,Byte((*op & 0x10) ? target | mask : target & ~mask));
             pc+=2;
             return Status::ran;
         }
@@ -655,7 +681,8 @@ struct Cpu {
             const auto addr=b.read(Word(pc+1));
             const auto disp=b.read(Word(pc+2));
             if (!addr || !disp) return Status::unmapped;
-            relativeBranch(3,*disp,--shortByte(*addr)!=0);
+            writeShort(*addr,Byte(shortByte(*addr)-1));
+            relativeBranch(3,*disp,shortByte(*addr)!=0);
             return Status::ran;
         }
         if (*op==0x14 || *op==0x32 || *op==0x33 || (*op & 0xf8)==0x80) {
@@ -690,10 +717,12 @@ struct Cpu {
             auto& target=shortByte(*dst);
             auto& source=shortByte(*src);
             if (*op==0x38 || *op==0x39) {
-                moveByte(target,source,*op==0x39);
+                const Byte old=target;
+                writeShort(*dst,source);
+                if (*op==0x39) writeShort(*src,old);
             } else {
                 const Byte result=flags.apply(*op & 7,target,source);
-                if (*op!=0x7f) target=result;
+                if (*op!=0x7f) writeShort(*dst,result);
             }
             pc+=3;
             return Status::ran;
@@ -704,7 +733,9 @@ struct Cpu {
             auto value = useAccumulator ? operand : b.read(pc+2);
             if (!operand || !value) return Status::unmapped;
             Byte& dst = useAccumulator ? accumulator() : shortByte(*operand);
-            dst = flags.apply(*op & 7, dst, *value);
+            const Byte result=flags.apply(*op & 7,dst,*value);
+            if (useAccumulator) dst=result;
+            else if (*op!=0x6f) writeShort(*operand,result);
             pc += useAccumulator ? 2 : 3;
             return Status::ran;
         }
@@ -719,12 +750,12 @@ struct Cpu {
         case 0x08: { // Bit 3 selects an explicit SFR instead of the short map.
             if (*lo & 8) {
                 if (*hi>=0xfe) return Status::unsupported; // PSW aliases
-                return bitOperation(b,*lo,sfr[*hi],3);
+                return bitOperation(b,*lo,sfr[*hi],3,*hi);
             }
             // SET1, CLR1 and BT on short addresses use A0, B0 and 70 families.
             const unsigned operation=*lo >> 4;
             if (operation==8 || operation==9 || operation==11) return Status::unsupported;
-            return bitOperation(b,*lo,shortByte(*hi),3);
+            return bitOperation(b,*lo,shortByte(*hi),3,*hi<0x20 ? hi : std::nullopt);
         }
         case 0x09: {
             if (*lo==0xf0 || *lo==0xf1) { // absolute MOV A,!addr16 and reverse
@@ -746,14 +777,14 @@ struct Cpu {
             auto value = b.read(next);
             if (!value) return Status::unmapped;
             if ((*value ^ *hi) != 0xff) return Status::unsupported;
-            sfr[*lo] = *value;
+            writeSfr(*lo,*value);
             ++next;
             break;
         }
-        case 0x3a: shortByte(*lo) = *hi; break;
+        case 0x3a: writeShort(*lo,*hi); break;
         case 0x2b: // MOV sfr,#byte (PSW aliases excluded)
             if (*lo >= 0xfe) return Status::unsupported;
-            sfr[*lo] = *hi;
+            writeSfr(*lo,*hi);
             break;
         case 0x28: return call(b,address,next); // CALL !addr16
         case 0x2c: next = address; break; // BR
@@ -767,8 +798,8 @@ struct Cpu {
                 sp = *hi | (*upper << 8);
             } else {
                 if (*lo >= 0xfe) return Status::unsupported;
-                sfr[*lo] = *hi;
-                sfr[*lo+1] = *upper;
+                writeSfr(*lo,*hi);
+                writeSfr(*lo+1,*upper);
             }
             ++next;
             break;

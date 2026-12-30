@@ -8,11 +8,16 @@ struct F8Options {
     std::optional<unsigned> retries, polls;
     std::optional<Byte> secondSample, afterSample;
     unsigned ae92Remaining=0;
+    bool allowLowerRomMirror=false;
+
+    bool lowerRom(const Bus& b) const {
+        return b.bank==4 || (allowLowerRomMirror && b.bank==5 && b.firmwareOffset(0xae92)==0xae92);
+    }
 
     bool valid(const Bus& b) const {
         if (b.nextF8Store || b.expectedForward) return false;
         if (retries.value_or(0)>8 || polls.value_or(0)>8 || ae92Remaining>127) return false;
-        if (ae92Remaining && (!forwardAfter || b.bank!=4)) return false;
+        if (ae92Remaining && (!forwardAfter || !lowerRom(b))) return false;
         if ((forwardAfter || polls) && !afterSample) return false;
         if (afterSample && !retries) return false;
         if (retries && (secondSample || !b.sequenceEnabled())) return false;
@@ -66,7 +71,7 @@ public:
         const bool followUpStore=phase==Phase::followUpStore;
         // Reuse the one-instruction sink only for MOV !F800,A at this PC.
         // LayoutComparison copies the permission before either CPU runs.
-        const bool atAE92=ae92Remaining && reachedAE3F && b.bank==4 && start==0xae92 &&
+        const bool atAE92=ae92Remaining && reachedAE3F && lowerRom(b) && start==0xae92 &&
             b.read(start)==0x09 && b.read(start+1)==0xf1 &&
             b.read(start+2)==0 && b.read(start+3)==0xf8;
         if (atAE92) b.expectedForward=cpu.accumulator();
