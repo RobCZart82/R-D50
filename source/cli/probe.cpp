@@ -158,7 +158,7 @@ int main(int argc, char** argv) {
     if (argc>1 && std::string_view(argv[1])=="--compare-audition")
         return argc==2 ? d50::experimental::checkAudition(true) : 2;
     d50::Bus b;
-    bool compareRam=false, traceIo=false;
+    bool compareRam=false, traceIo=false, traceSfr=false;
     auto ram=d50::Cpu::RamLayout::flat;
     d50::experimental::F8Options options;
     auto read = [](auto& block) {
@@ -167,7 +167,8 @@ int main(int argc, char** argv) {
     if (!read(b.internal) || !read(b.firmware) || !read(b.pcm) ||
         std::cin.peek()!=EOF) return 2;
     if (argc>1 && std::string_view(argv[1])=="--port-window")
-        return argc==2 ? d50::experimental::tracePortWindow(b) : 2;
+        return argc==2 || (argc==3 && std::string_view(argv[2])=="--trace-sfr")
+            ? d50::experimental::tracePortWindow(b,argc==3) : 2;
     if (argc>1 && std::string_view(argv[1])=="--compare-8000")
         return argc==2 ? d50::experimental::compareWindow(b) : 2;
     const bool observeLa32=argc>1 && std::string_view(argv[1])=="--la32-bus";
@@ -219,7 +220,10 @@ int main(int argc, char** argv) {
         return argc==4 ? d50::experimental::pcmCheck(b,argv[2],argv[3]) : 2;
     for (int i=1;i<argc;++i) {
         std::string_view arg(argv[i]);
-        if (arg=="--trace-e7" || arg=="--trace-f8-init") {
+        if (arg=="--trace-sfr") {
+            if (traceSfr) return 2;
+            traceSfr=true;
+        } else if (arg=="--trace-e7" || arg=="--trace-f8-init") {
             if (arg=="--trace-f8-init") b.traceF8Write = [](std::uint16_t address, d50::Byte value) {
                 std::cout << "Experimental F8 init address=" << std::setw(4) << address
                           << " ignored value=" << std::setw(2) << unsigned(value) << '\n';
@@ -281,7 +285,9 @@ int main(int argc, char** argv) {
     auto session=d50::experimental::F8Session::create(b,options);
     if (!session) return 2;
     IoTimeline timeline;
+    d50::SfrTrace sfrTrace;
     d50::Cpu cpu(b,ram);
+    if (traceSfr) cpu.sfrObserver=&sfrTrace;
     if (traceIo) cpu.observer=&timeline;
     std::unique_ptr<d50::LayoutComparison> comparison;
     if (compareRam) comparison=std::make_unique<d50::LayoutComparison>(b);
@@ -294,6 +300,7 @@ int main(int argc, char** argv) {
                 timeline.step=i;
                 timeline.pc=start;
             }
+            if (traceSfr) { sfrTrace.pc=start; sfrTrace.step=i; sfrTrace.bank=b.bank; }
             auto result=cpu.step(b);
             if (comparison) {
                 if (const char* field=comparison->difference(cpu,b,result,mappedResult)) {
