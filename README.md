@@ -109,6 +109,12 @@ The example requires one boot write and selects words 0–8191 and 8192–16383.
 
 Start at low monitor volume. Play five separate notes of the same pitch and velocity. The fifth should repeat the first. Distinct windows may still sound similar. The installed checker tests all four writes. A successful comparison reports `Audition windows=2 stereo=matched triggers=5` without printing payloads or audio samples.
 
+### Follow the experimental P0 ROM selector
+
+Use `python3 tools/check.py /path/to/d50.zip --port-window` or `python3 tools/check_installed.py --port-window`. This offline experiment follows SFR 00 from reset after every completed instruction. With bit 5 set, bit 7 selects the lower (4) or upper (6) program window. Otherwise the banked window is unmapped. See [the circuit interpretation](docs/sources.md#experimental-p0-window).
+
+Each line gives the mapping changes, PC of the last change (zero if absent), first mapped entry step at 8000 after 127 guarded stores (zero if absent), and final mapping and stop. Exit 0 requires all four entries, even if a later access fails. Exit 1 indicates an incomplete path and 2 a probe input or setup error. No raw port or ROM data is printed. The plugin and fixed-bank probes retain their existing mappings.
+
 ### Compare ROM windows after the 127th store
 
 Run `python3 tools/check.py /path/to/d50.zip --compare-8000` or `python3 tools/check_installed.py --compare-8000`. Both variants leave the installed input unchanged. The probe starts with bank 4 and waits for the first fetch at 8000 after 127 guarded stores. One reset keeps bank 4 and the other selects bank 6 at that fetch for the rest of the run. Both retain the original instruction ceiling. No plugin mapping changes.

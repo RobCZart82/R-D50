@@ -307,4 +307,32 @@ int main() {
         CHECK(b.write(0xdfff,0x23) && b.write(start,op));
         CHECK(c.step(b)==Status::unmapped && c.pc==start && c.shortByte(0x23)==7);
     }
+    for (bool immediate : {false,true}) for (unsigned op=0;op<8;++op) {
+        for (unsigned addr=0;addr<256;++addr) {
+            c.pc=0x600;
+            b.internal[0x600]=1;
+            b.internal[0x601]=Byte((immediate ? 0x68 : 0x98)+op);
+            b.internal[0x602]=Byte(addr);
+            b.internal[0x603]=0x57;
+            c.sfr[addr]=0xb2;
+            c.accumulator()=0x34;
+            c.flags.carry=true;
+            auto expected=c.flags;
+            const Byte result=expected.apply(op,immediate ? 0xb2 : 0x34,immediate ? 0x57 : 0xb2);
+            if (addr>=0xfe) {
+                CHECK(c.step(b)==Status::unsupported && c.pc==0x600);
+                continue;
+            }
+            CHECK(c.step(b)==Status::ran && c.pc==(immediate ? 0x604 : 0x603));
+            CHECK(c.sfr[addr]==(immediate ? result : 0xb2));
+            CHECK(c.accumulator()==(immediate ? 0x34 : result));
+            CHECK(c.flags.carry==expected.carry && c.flags.zero==expected.zero);
+            CHECK(c.flags.sign==expected.sign && c.flags.overflow==expected.overflow);
+            CHECK(c.flags.auxiliaryCarry==expected.auxiliaryCarry);
+        }
+    }
+    c.pc=0xdffd;
+    CHECK(b.write(c.pc,1) && b.write(0xdffe,0x6c) && b.write(0xdfff,0x31));
+    c.sfr[0x31]=55;
+    CHECK(c.step(b)==Status::unmapped && c.pc==0xdffd && c.sfr[0x31]==55);
 }

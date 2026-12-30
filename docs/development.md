@@ -2,6 +2,14 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-30 — Follow P0 selection through the 127-store loop
+
+The previous forced-bank test left the selector unresolved. Added an opt-in ROM-only selector from reset and implemented the 01-prefixed SFR immediate and accumulator byte ALU groups. The forced comparisons remain independent controls. No extra peripheral writes are allowed.
+
+On Apple Silicon with verified private 2.22 input, both reset mappings and both poll counts reached 127 stores in flat RAM. Three window changes occurred, the last at 2821. Entry at 8000 took 11,136 or 11,138 completed instructions. The upper window stopped at PC 81F4, SP DFF9 after 11,173 or 11,175 instructions on an unmapped E701 write. Forced bank 6 independently reached the same stop. Forced bank 4 still stopped at 8007. This supports the hypothesis without establishing physical pin behavior.
+
+The new regressions failed before implementation. Checked all 256 SFR addresses for both groups and eight operations, truncated input, unmapped selections and both ROM halves. All 18 CTest targets (77 probe cases included), 41 Python tests and 30 native VST3 host combinations passed. Next trace E701 selection on IC28 and check the port direction assumptions before granting any access. No hardware or REAPER run.
+
 ## 2026-12-30 — Compare the two firmware windows at 8000 and implement NOP
 
 On Apple Silicon, the verified private 2.22 input reproduced the boundary with flat RAM, both reset mappings and zero or one extra poll. Bank 4 stopped at AE92 after 11,093 or 11,095 completed instructions with 126 stores and SP DFF7. Store 127 led to a divergence at AF1C and a later entry at 8000 with SP DFF9. The offline `--compare-8000` experiment changes only the mapping from that entry onward. All four entry pairs matched. Counts below are ordered by zero and one extra poll and agree across reset mappings.

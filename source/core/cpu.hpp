@@ -382,6 +382,24 @@ struct Cpu {
         attemptedWrite.reset();
         auto op = b.read(pc);
         if (!op) return Status::unmapped;
+        if (*op==0x01) { // Byte ALU: sfr,#imm8 or A,sfr
+            const auto mode=b.read(Word(pc+1));
+            if (!mode) return Status::unmapped;
+            const bool immediate=(*mode&0xf8)==0x68;
+            if (!immediate && (*mode&0xf8)!=0x98) return Status::unsupported;
+            const auto addr=b.read(Word(pc+2));
+            if (!addr) return Status::unmapped;
+            if (*addr>=0xfe) return Status::unsupported; // PSW aliases
+            if (immediate) {
+                const auto value=b.read(Word(pc+3));
+                if (!value) return Status::unmapped;
+                sfr[*addr]=flags.apply(*mode&7,sfr[*addr],*value);
+            } else {
+                accumulator()=flags.apply(*mode&7,accumulator(),sfr[*addr]);
+            }
+            pc+=immediate ? 4 : 3;
+            return Status::ran;
+        }
         if (*op==0x00) { // NOP
             ++pc;
             return Status::ran;

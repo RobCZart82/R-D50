@@ -717,6 +717,27 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(self.discover(image, 2, flag, '127'), b'')
         self.assertEqual(self.discover(image+b'x', 2, flag), b'')
 
+    def test_port_rom_window(self):
+        flag = '--port-window'
+        image = self.boundary_image(127)
+        # With no ROM selection the first banked fetch must fail.
+        self.assertIn(b'stop=unmapped', self.discover(image, 1, flag))
+        for base in (0, 8192):
+            image[base:base+2] = bytes([0xfd, 0])
+            image[base+0xfd:base+0x100] = bytes([0x2b, 0, 0x20])
+        pos = 8192 + 0xae98
+        image[pos:pos+3] = bytes([0x2c, 0, 0x21])
+        image[8192+0x8000:8192+0x8002] = bytes(UNSUPPORTED)
+        image[8192+0xc000:8192+0xc004] = bytes([9, 0xf0, 0xbf, 0xf9])
+        for bits in (0, 0x20, 0x60, 0xa0, 0xe0):
+            image[8192+0x2100:8192+0x2106] = bytes([0x2b, 0, bits, 0x2c, 0, 0x80])
+            out = self.discover(image, 0 if bits else 1, flag)
+            expected = (b'bank=6 stop=unmapped read=f9bf' if bits&0x80 else
+                        b'bank=4 stop=unsupported' if bits else b'bank=none stop=unmapped')
+            self.assertEqual(out.count(expected), 4)
+            self.assertEqual(out.count(b'writes=127'), 4)
+        self.assertEqual(self.discover(image, 2, flag, '4'), b'')
+
     def test_post_reset_banks(self):
         flag = '--compare-8000'
         image = self.boundary_image(127)
