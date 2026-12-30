@@ -1,4 +1,5 @@
 #pragma once
+#include "ic28.hpp"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -19,7 +20,7 @@ struct Bus {
             return Byte(upper);
         }
         if (*a14Bit>6 || *a14Bit==5) return {};
-        return Byte(upper | ((p0 >> *a14Bit)&1u));
+        return Byte(upper | ((unsigned(p0) >> *a14Bit)&1u));
     }
     bool assumeEmptyCard=false;
     std::optional<Byte> bank;
@@ -34,7 +35,7 @@ struct Bus {
         if (auto offset = firmwareOffset(a)) return firmware[*offset];
         if (a < 0xc000) {
             if (!bank || *bank > 7) return {};
-            auto offset = a - 0x8000;
+            auto offset = a - 0x8000u;
             if (*bank < 2) return tones[*bank * 0x4000 + offset];
             if (assumeEmptyCard) return Byte(0xff);
             return {}; // card
@@ -42,6 +43,7 @@ struct Bus {
         if (a < 0xe000) return work[a - 0xc000];
         return {}; // unmapped or not implemented
     }
+    Ic28GateArray ic28{Ic28Mode::Observe};
     // Diagnostic sink only. No readback or peripheral state is inferred.
     void (*traceE7Write)(std::uint16_t, Byte) = nullptr;
     // Bounded diagnostic for the five absolute stores at IC22 0xAE61.
@@ -49,6 +51,14 @@ struct Bus {
     // A single diagnostic data read ends the initialization trace.
     std::optional<Byte> f9bfSample;
     std::optional<Byte> readData(std::uint16_t address) {
+        if (Ic28AddressDecoder::isIoAddress(address)) {
+            const auto response=ic28.read(address);
+            if (response.status==Ic28AccessResult::Accepted) return response.value;
+            if (response.status==Ic28AccessResult::Rejected) return {};
+            const auto value=read(address);
+            ic28.observeBusRead(address,value);
+            return value;
+        }
         if (address != 0xf9bf || !f9bfSample) return read(address);
         const auto sample = f9bfSample;
         f9bfSample.reset();
@@ -68,9 +78,16 @@ struct Bus {
     bool write(std::uint16_t a, Byte v) {
         if (a >= 0xc000 && a < 0xe000) work[a-0xc000] = v;
         else if (a >= 0x8000 && a < 0xc000 && bank && *bank < 2)
-            tones[*bank*0x4000 + a-0x8000] = v;
-        else if (traceE7Write && (a == 0xe702 || a == 0xe703))
-            traceE7Write(a, v);
+            tones[*bank*0x4000u + a-0x8000] = v;
+        else if (Ic28AddressDecoder::isIoAddress(a)) {
+            const auto result=ic28.write(a,v);
+            if (result!=Ic28AccessResult::PassThrough)
+                return result==Ic28AccessResult::Accepted;
+            const bool accepted=traceE7Write && (a==0xe702 || a==0xe703);
+            if (accepted) traceE7Write(a,v);
+            ic28.observeBusWrite(a,v,accepted);
+            return accepted;
+        }
         else if (a == 0xf800 && expectedForward == v)
             expectedForward.reset();
         else if (sequenceEnabled() && nextF8Store == a && a >= 0xf800 && a <= 0xf804) {
@@ -84,6 +101,6 @@ struct Bus {
         } else return false;
         return true;
     }
-    std::uint16_t resetVector() const { return internal[0] | (internal[1]<<8); }
+    std::uint16_t resetVector() const { return std::uint16_t(internal[0] | (internal[1]<<8)); }
 };
 }
