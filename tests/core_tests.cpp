@@ -44,4 +44,14 @@ int main(){
     CHECK(c.step(b)==Status::ran && c.sfr[0x44]==0x20);
     CHECK(c.step(b)==Status::ran && c.registers[3]==0x78);
     CHECK(c.step(b)==Status::unsupported && c.pc==0x410f && !c.sfr[0x42]);
+    // NOP at the last mapped byte must not prefetch the following address.
+    c.pc=0xdfff;
+    c.sp=0xc123;
+    c.flags.carry=true;
+    c.flags.zero=false;
+    c.accumulator()=0x5a;
+    CHECK(b.write(c.pc,0));
+    CHECK(c.step(b)==Status::ran && c.pc==0xe000);
+    CHECK(c.sp==0xc123 && c.flags.carry && !c.flags.zero && c.accumulator()==0x5a);
+    CHECK(c.step(b)==Status::unmapped && c.pc==0xe000);
 }

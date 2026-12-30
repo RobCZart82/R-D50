@@ -717,6 +717,24 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(self.discover(image, 2, flag, '127'), b'')
         self.assertEqual(self.discover(image+b'x', 2, flag), b'')
 
+    def test_post_reset_banks(self):
+        flag = '--compare-8000'
+        image = self.boundary_image(127)
+        self.assertEqual(self.discover(image, 1, flag).count(b'paired=0'), 4)
+        pos = 8192 + 0xae98
+        image[pos:pos+3] = bytes([0x2c, 0, 0x80])
+        image[8192+0x8000:8192+0x8002] = bytes(UNSUPPORTED)
+        image[8192+0xc000:8192+0xc004] = bytes([9, 0xf0, 0xbf, 0xf9])
+        out = self.discover(image, 0, flag)
+        for polls, step in ((0, 521), (1, 523)):
+            prefix = f'polls={polls} '.encode()
+            self.assertEqual(out.count(prefix + f'bank=4 steps={step} PC=8000 SP=0000 stop=unsupported'.encode()), 2)
+            self.assertEqual(out.count(prefix + f'bank=6 steps={step} PC=8000 SP=0000 stop=unmapped read=f9bf'.encode()), 2)
+            self.assertEqual(out.count(prefix + f'paired=1 entry={step} SP=0000'.encode()), 2)
+        self.assertEqual(self.discover(image, 2, flag, '6'), b'')
+        self.assertNotIn(b'bank=6', self.discover(image, 0, '--ae92-boundary'))
+        self.assertNotIn(b'bank=6', self.discover(self.boundary_image(128), 1, flag))
+
     def test_la32_bus_observation(self):
         image = self.boundary_image(127)
         plain = self.discover(image, 0, '--ae92-boundary')

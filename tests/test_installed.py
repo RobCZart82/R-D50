@@ -98,6 +98,14 @@ class InstalledTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][1:], ['--la32-bus'])
             self.assertEqual(run.call_args.kwargs['input'], self.payload)
 
+    def test_window_comparison(self):
+        self.dest.write_bytes(header(1, 0, 100) + self.payload)
+        with patch.object(subprocess, 'run') as run, redirect_stdout(StringIO()):
+            run.side_effect = [None, subprocess.CompletedProcess([], 0, b'Window summary\n', b'')]
+            self.assertEqual(installed.main(['--compare-8000']), 0)
+            self.assertEqual(run.call_args.args[0][1:], ['--compare-8000'])
+            self.assertEqual(run.call_args.kwargs['input'], self.payload)
+
     def test_failure_privacy(self):
         output = StringIO()
         with patch.object(subprocess, 'run') as run, redirect_stdout(output):

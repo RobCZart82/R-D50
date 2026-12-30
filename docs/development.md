@@ -2,6 +2,21 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2026-12-30 — Compare the two firmware windows at 8000 and implement NOP
+
+On Apple Silicon, the verified private 2.22 input reproduced the boundary with flat RAM, both reset mappings and zero or one extra poll. Bank 4 stopped at AE92 after 11,093 or 11,095 completed instructions with 126 stores and SP DFF7. Store 127 led to a divergence at AF1C and a later entry at 8000 with SP DFF9. The offline `--compare-8000` experiment changes only the mapping from that entry onward. All four entry pairs matched. Counts below are ordered by zero and one extra poll and agree across reset mappings.
+
+| Point | Completed instructions | PC | SP |
+| --- | --- | --- | --- |
+| Common entry | 11,136 / 11,138 | 8000 | DFF9 |
+| Bank 4 unsupported | 11,139 / 11,141 | 8007 | DFF9 |
+| Forced bank 6 before NOP | 11,138 / 11,140 | 81B0 | DFF9 |
+| Forced bank 6 after NOP | 11,148 / 11,150 | 81C4 | DFF9 |
+
+The [78K/III decoder](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3d.cpp) identifies 00 as a one-byte NOP. The core now advances PC without fetching an operand. The pre-change test failed at the final mapped byte. Synthetic comparisons cover missing entries, both windows, reset and poll variations, malformed arguments and unchanged boundary mode. All 18 CTest targets (including 76 probe cases), 40 Python tests and 30 native VST3 host combinations passed. No REAPER or hardware test was performed.
+
+Next trace possible bank selector writes before the entry and check board routing. Neither forced mapping proves hardware behavior. Keep the alternative window out of normal execution until corroborated.
+
 ## 2026-12-29 — Pin and verify the external LA32 build
 
 Stage verified copies of the two external source files in a temporary directory. Compile the isolated program, require the synthetic checks to pass, then optionally stream a locally verified private archive. Include the license text for the new GPLv3 adapter and document the separate build. No project-wide license change was made.

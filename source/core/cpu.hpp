@@ -382,6 +382,10 @@ struct Cpu {
         attemptedWrite.reset();
         auto op = b.read(pc);
         if (!op) return Status::unmapped;
+        if (*op==0x00) { // NOP
+            ++pc;
+            return Status::ran;
+        }
         if (*op==0x43) { // SWRS
             alternate=!alternate;
             ++pc;
