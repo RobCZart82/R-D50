@@ -110,17 +110,21 @@ struct Cpu {
     };
     F8WriteSink* f8Sink=nullptr;
 
+    static constexpr bool isInternalRam(Word address) {
+        return address>=0xfe00 && address<0xff00;
+    }
+
     // FE00..FEFF is internal data RAM. The short form
     // 00..1F instead selects FF00..FF1F (SFR), via shortByte().
     std::optional<Byte> load(Bus& b, Word address) {
-        if ((address >> 8)==0xfe) return internalByte(Byte(address));
+        if (isInternalRam(address)) return internalByte(Byte(address));
         const auto value=b.readData(address);
         if (observer && address>=0xe000) observer->access(address,false,value.has_value());
         if (!value) unmappedData=address;
         return value;
     }
     bool store(Bus& b, Word address, Byte value) {
-        if ((address >> 8)==0xfe) {
+        if (isInternalRam(address)) {
             internalByte(Byte(address))=value;
             return true;
         }
@@ -141,7 +145,7 @@ struct Cpu {
         const Word address=pair(ptr);
         const bool update=selector<4;
         const bool writes=operation==4 || (memoryDst && operation!=15);
-        if (update && writes && layout==RamLayout::registerBanks && (address>>8)==0xfe) {
+        if (update && writes && layout==RamLayout::registerBanks && isInternalRam(address)) {
             // No established ordering for a store into the live pointer.
             auto& byte=internalByte(Byte(address));
             if (&byte==&registers[ptr] || &byte==&registers[ptr+1])
@@ -230,7 +234,7 @@ struct Cpu {
         do {
             // Do not guess the ordering of a store into its own live counter
             // or pointer. In particular rewriting C could make this loop unbounded.
-            if (layout==RamLayout::registerBanks && (pair(DE) >> 8)==0xfe) {
+            if (layout==RamLayout::registerBanks && isInternalRam(pair(DE))) {
                 auto& dest=internalByte(Byte(pair(DE)));
                 if (&dest==&counterC() || &dest==&registers[DE] || &dest==&registers[DE+1] ||
                     (block && (&dest==&registers[HL] || &dest==&registers[HL+1])))

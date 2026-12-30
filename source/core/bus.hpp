@@ -10,7 +10,18 @@ struct Bus {
     Memory<65536> firmware{};
     Memory<32768> tones{};
     Memory<524288> pcm{}; // Separate LA32 address space
-    // Explicit selector until port wiring is confirmed.
+    // Experimental P0 wiring, enabled only by the port-window probe.
+    // P0.5 -> A16, P0.7 -> A15. A14 is supplied by the experimenter.
+    static std::optional<Byte> portBank(Byte p0, std::optional<Byte> a14Bit={}) {
+        const unsigned upper=((p0&0x20) ? 4u : 0u) | ((p0&0x80) ? 2u : 0u);
+        if (!a14Bit) {
+            if (!(upper&4)) return {};
+            return Byte(upper);
+        }
+        if (*a14Bit>6 || *a14Bit==5) return {};
+        return Byte(upper | ((p0 >> *a14Bit)&1u));
+    }
+    bool assumeEmptyCard=false;
     std::optional<Byte> bank;
     std::optional<std::uint16_t> firmwareOffset(std::uint16_t a) const {
         if (a < 0x2000 || a >= 0xc000) return {};
@@ -25,6 +36,7 @@ struct Bus {
             if (!bank || *bank > 7) return {};
             auto offset = a - 0x8000;
             if (*bank < 2) return tones[*bank * 0x4000 + offset];
+            if (assumeEmptyCard) return Byte(0xff);
             return {}; // card
         }
         if (a < 0xe000) return work[a - 0xc000];
