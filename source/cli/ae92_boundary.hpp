@@ -133,14 +133,10 @@ struct BoundaryRun {
     }
 };
 
-// IC21b hypothesis. Only model the two program ROM selections. No card
-// or RAM fallback, and no inferred pin directions or external input levels.
-inline std::optional<Byte> portRomBank(Byte p0) {
-    if (!(p0&0x20)) return {};
-    return Byte((p0&0x80) ? 6 : 4);
-}
-
-inline int tracePortWindow(const Bus& initial, bool traceSfr=false) {
+inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
+                           std::optional<Byte> a14Bit={}) {
+    if (a14Bit) std::cout << "Experimental A14=P0." << unsigned(*a14Bit)
+                          << " A15=P0.7 A16=P0.5 empty-card=ff\n";
     bool all=true;
     for (unsigned mirror : {0u,1u}) for (unsigned polls : {0u,1u}) {
         auto bus=std::make_unique<Bus>(initial);
@@ -158,18 +154,19 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false) {
         unsigned steps=0, writes=0, changes=0, entry=0;
         Word last=0, pc=cpu.pc, sp=cpu.sp;
         auto stop=Status::ran;
-        bus->bank=portRomBank(cpu.sfr[0]);
+        bus->assumeEmptyCard=a14Bit.has_value();
+        bus->bank=Bus::portBank(cpu.sfr[0],a14Bit);
         while (steps<checkpointStepLimit) {
             pc=cpu.pc;
             if (traceSfr) { trace.pc=pc; trace.step=steps; trace.bank=bus->bank; }
             sp=cpu.sp;
-            if (!entry && writes==127 && pc==0x8000 && bus->bank) entry=steps;
+            if (!entry && writes==127 && pc==0x8000 && bus->firmwareOffset(pc)) entry=steps;
             const auto report=session->step(cpu,*bus);
             stop=report.status;
             if (stop!=Status::ran) break;
             ++steps;
             if (report.transfer==F8Step::Transfer::ae92) ++writes;
-            const auto bank=portRomBank(cpu.sfr[0]);
+            const auto bank=Bus::portBank(cpu.sfr[0],a14Bit);
             if (bank!=bus->bank) {
                 ++changes;
                 last=pc;
