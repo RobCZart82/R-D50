@@ -132,6 +132,60 @@ struct BoundaryRun {
     }
 };
 
+// IC21b hypothesis. Only model the two program ROM selections. No card
+// or RAM fallback, and no inferred pin directions or external input levels.
+inline std::optional<Byte> portRomBank(Byte p0) {
+    if (!(p0&0x20)) return {};
+    return Byte((p0&0x80) ? 6 : 4);
+}
+
+inline int tracePortWindow(const Bus& initial) {
+    bool all=true;
+    for (unsigned mirror : {0u,1u}) for (unsigned polls : {0u,1u}) {
+        auto bus=std::make_unique<Bus>(initial);
+        if (mirror)
+            std::copy_n(bus->firmware.begin(),bus->internal.size(),bus->internal.begin());
+        const auto options=prepareCheckpoint(*bus,127,polls);
+        auto session=F8Session::create(*bus,options);
+        if (!session) return 2;
+        Cpu cpu(*bus);
+        unsigned steps=0, writes=0, changes=0, entry=0;
+        Word last=0, pc=cpu.pc, sp=cpu.sp;
+        auto stop=Status::ran;
+        bus->bank=portRomBank(cpu.sfr[0]);
+        while (steps<checkpointStepLimit) {
+            pc=cpu.pc;
+            sp=cpu.sp;
+            if (!entry && writes==127 && pc==0x8000 && bus->bank) entry=steps;
+            const auto report=session->step(cpu,*bus);
+            stop=report.status;
+            if (stop!=Status::ran) break;
+            ++steps;
+            if (report.transfer==F8Step::Transfer::ae92) ++writes;
+            const auto bank=portRomBank(cpu.sfr[0]);
+            if (bank!=bus->bank) {
+                ++changes;
+                last=pc;
+                bus->bank=bank;
+            }
+        }
+        if (stop==Status::ran) { pc=cpu.pc; sp=cpu.sp; }
+        std::cout << "Port mirror=" << mirror << " polls=" << polls << " writes=" << writes
+                  << " changes=" << changes << " entry=" << entry << " steps=" << steps
+                  << std::hex << std::setfill('0') << " last=" << std::setw(4) << last
+                  << " PC=" << std::setw(4) << pc << " SP=" << std::setw(4) << sp << " bank=";
+        if (bus->bank) std::cout << unsigned(*bus->bank);
+        else std::cout << "none";
+        std::cout << " stop=" << (stop==Status::ran ? "limit" : stop==Status::unmapped ? "unmapped" :
+                                  stop==Status::unsupported ? "unsupported" : "stack");
+        if (cpu.unmappedData)
+            std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
+        std::cout << std::dec << '\n';
+        all &= entry!=0;
+    }
+    return all ? 0 : 1;
+}
+
 // Compare two independent resets. A paired entry says nothing about which
 // bank the physical board selects or whether either continuation is valid.
 inline int compareWindow(const Bus& initial) {

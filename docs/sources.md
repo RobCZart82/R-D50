@@ -81,3 +81,9 @@ The [LA32 model](https://github.com/dsp56300/gearmulator/blob/347d8892d59e10ee8f
 Under an unverified linear F800 base, F9BF would read the model's interrupt status and F800 would stage the low byte. Many low writes alone would not commit a word. Chip select, byte order, address wiring and interrupt timing still require board evidence. The [MIDI queue](https://github.com/dsp56300/gearmulator/blob/347d8892d59e10ee8fcc4786bfce111ba6b71eb7/source/framework/synthLib/midiInputQueue.h) is useful for studying event ordering and overflow under load. It does not establish D-50 UART timing.
 
 The [isolated LA32 experiment](../experiments/la32/README.md) uses the two files from the pinned revision above in a temporary local build. The [GPLv3 text](https://gcc.gnu.org/onlinedocs/libstdc++/manual/appendix_gpl.html) covers private execution and distribution in sections 2 and 4–6. See [local license text](../experiments/la32/COPYING) for the adapter. This does not grant rights to firmware or to redistribute the existing project as a combined binary.
+
+## Experimental P0 window
+
+The [D-50 Service Notes](https://synfo.nl/servicemanuals/Roland/D-50_SERVICE_NOTES.pdf) main board schematic (PDF page 17) shows IC25, IC21b (74HC139), IC18, IC20 and IC22. Following the P0.7 and P0.5 traces to the A and B inputs suggests Y2 and Y3 as program selections. Under the assumed decoder enable and banked address range, Y2 maps IC22 offset 8000 and Y3 maps C000. This is a working interpretation of the scan. The model uses the SFR 00 latch directly. Port direction, external pin levels, decoder enable timing, tone RAM and card selection require separate validation.
+
+The [78K/III decoder](https://github.com/mamedev/mame/blob/master/src/devices/cpu/upd78k/upd78k3d.cpp) lists the two byte ALU groups in dasm_01xx and their order in s_alu_ops. The implementation uses the existing Flags operations. PSW aliases FE and FF remain unsupported.
