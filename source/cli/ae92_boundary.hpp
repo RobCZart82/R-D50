@@ -133,8 +133,27 @@ struct BoundaryRun {
     }
 };
 
+// Metadata only. The observer never grants a transaction or sees its payload.
+struct E7Trace final : Cpu::IoObserver {
+    unsigned mirror=0, polls=0, step=0;
+    Word pc=0, sp=0;
+    std::optional<Byte> bank;
+
+    void access(Word address, bool write, bool accepted) override {
+        if (address<0xe700 || address>0xe703) return;
+        std::cout << std::dec << "E7 mirror=" << mirror << " polls=" << polls
+                  << " step=" << step << std::hex << std::setfill('0')
+                  << " PC=" << std::setw(4) << pc << " SP=" << std::setw(4) << sp
+                  << " bank=";
+        if (bank) std::cout << unsigned(*bank);
+        else std::cout << "none";
+        std::cout << (write ? " write=" : " read=") << address
+                  << " accepted=" << accepted << std::dec << '\n';
+    }
+};
+
 inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
-                           std::optional<Byte> a14Bit={}) {
+                           std::optional<Byte> a14Bit={}, bool traceE7=false) {
     if (a14Bit) std::cout << "Experimental A14=P0." << unsigned(*a14Bit)
                           << " A15=P0.7 A16=P0.5 empty-card=ff\n";
     bool all=true;
@@ -147,6 +166,12 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
         auto session=F8Session::create(*bus,options);
         if (!session) return 2;
         Cpu cpu(*bus);
+        E7Trace e7;
+        if (traceE7) {
+            e7.mirror=mirror;
+            e7.polls=polls;
+            cpu.observer=&e7;
+        }
         SfrTrace trace;
         if (traceSfr) {
             cpu.sfrObserver=&trace;
@@ -161,6 +186,12 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
             pc=cpu.pc;
             if (traceSfr) { trace.pc=pc; trace.step=steps; trace.bank=bus->bank; }
             sp=cpu.sp;
+            if (traceE7) {
+                e7.pc=pc;
+                e7.sp=sp;
+                e7.step=steps;
+                e7.bank=bus->bank;
+            }
             if (!entry && writes==127 && pc==0x8000 && bus->firmwareOffset(pc)) entry=steps;
             const auto report=session->step(cpu,*bus);
             stop=report.status;
