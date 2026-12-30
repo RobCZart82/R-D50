@@ -1,4 +1,5 @@
 #pragma once
+#include "sfr_trace.hpp"
 #include "experimental_checkpoint.hpp"
 #include <algorithm>
 #include <iomanip>
@@ -139,7 +140,7 @@ inline std::optional<Byte> portRomBank(Byte p0) {
     return Byte((p0&0x80) ? 6 : 4);
 }
 
-inline int tracePortWindow(const Bus& initial) {
+inline int tracePortWindow(const Bus& initial, bool traceSfr=false) {
     bool all=true;
     for (unsigned mirror : {0u,1u}) for (unsigned polls : {0u,1u}) {
         auto bus=std::make_unique<Bus>(initial);
@@ -149,12 +150,18 @@ inline int tracePortWindow(const Bus& initial) {
         auto session=F8Session::create(*bus,options);
         if (!session) return 2;
         Cpu cpu(*bus);
+        SfrTrace trace;
+        if (traceSfr) {
+            cpu.sfrObserver=&trace;
+            std::cout << "SFR run mirror=" << mirror << " polls=" << polls << "\n";
+        }
         unsigned steps=0, writes=0, changes=0, entry=0;
         Word last=0, pc=cpu.pc, sp=cpu.sp;
         auto stop=Status::ran;
         bus->bank=portRomBank(cpu.sfr[0]);
         while (steps<checkpointStepLimit) {
             pc=cpu.pc;
+            if (traceSfr) { trace.pc=pc; trace.step=steps; trace.bank=bus->bank; }
             sp=cpu.sp;
             if (!entry && writes==127 && pc==0x8000 && bus->bank) entry=steps;
             const auto report=session->step(cpu,*bus);
