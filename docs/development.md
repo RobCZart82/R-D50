@@ -17,6 +17,10 @@ The [78K/III decoder](https://github.com/mamedev/mame/blob/master/src/devices/cp
 
 Next trace possible bank selector writes before the entry and check board routing. Neither forced mapping proves hardware behavior. Keep the alternative window out of normal execution until corroborated.
 
+## 2026-12-30 — Audit upper memory and boot dependencies
+
+The [address review](boot-map.md) compares the pinned MAME driver and CPU with the core and separates the pending P0 experiment from main. The D-50 scanner has a mapped window. E701 and F9BF still require independent evidence. Next trace the blocked E701 transaction with the existing fault as a control. Source review only, no new firmware run.
+
 ## 2026-12-29 — Pin and verify the external LA32 build
 
 Stage verified copies of the two external source files in a temporary directory. Compile the isolated program, require the synthetic checks to pass, then optionally stream a locally verified private archive. Include the license text for the new GPLv3 adapter and document the separate build. No project-wide license change was made.
