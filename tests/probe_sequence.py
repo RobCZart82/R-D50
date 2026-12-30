@@ -34,6 +34,23 @@ def injected_samples(log):
 
 
 class SequenceTests(unittest.TestCase):
+    def test_sfr_writes(self):
+        code = [0x2b, 0, 0x20, 0x3a, 0, 0x20, 0x08, 0x8d, 0,
+                0x01, 0x6f, 0, 0x20, 0x0b, 0x8a, 0x34, 0x12, *UNSUPPORTED]
+        plain = self.timeline(code, ['--bank', '4'])
+        traced = self.timeline(code, ['--bank', '4', '--trace-sfr'])
+        lines = traced.stdout.decode().splitlines()
+        self.assertEqual([x for x in lines if x.startswith('SFR ')], [
+            'SFR step=0 bank=4 pc=0100 addr=ff00 P0 old=00 new=20',
+            'SFR step=1 bank=4 pc=0103 addr=ff00 P0 old=20 new=20',
+            'SFR step=2 bank=4 pc=0106 addr=ff00 P0 old=20 new=20',
+            'SFR step=4 bank=4 pc=010d addr=ff8a MD0L old=00 new=34',
+            'SFR step=4 bank=4 pc=010d addr=ff8b MD0H old=00 new=12'])
+        self.assertEqual(plain.returncode, traced.returncode)
+        self.assertEqual(plain.stdout.decode().splitlines(),
+                         [x for x in lines if not x.startswith('SFR ')])
+
+
     @staticmethod
     def timeline(code, options):
         image = bytearray(8192 + 65536 + 524288)
