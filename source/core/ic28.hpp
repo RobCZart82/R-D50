@@ -16,6 +16,9 @@ enum class Ic28Mode {
     Experimental
 };
 
+// Only used by the bounded port-window experiment.
+enum class E701ProbeMode { Reject, Sink, Latch, Model };
+
 enum class Ic28AccessResult {
     PassThrough,
     Accepted,
@@ -147,6 +150,10 @@ public:
     void attachDiagnostic(IDiagnosticSink* sink) noexcept { diag_ = sink; }
 
     void setMode(Ic28Mode mode) noexcept {
+        if (probe_) {
+            probe_.reset();
+            resetSerialState();
+        }
         if (mode_ != mode) {
             resetSerialState();
             mode_ = mode;
@@ -181,7 +188,26 @@ public:
         return true;
     }
 
+    // Scope the experiment to one address. Other E7 traffic still goes
+    // through the existing bus, including the checkpoint write guards.
+    void startE701Probe(E701ProbeMode mode, bool readback, unsigned limit) noexcept {
+        setMode(mode==E701ProbeMode::Model ? Ic28Mode::Experimental : Ic28Mode::Observe);
+        reset();
+        if (mode!=E701ProbeMode::Reject)
+            probe_=Probe{mode,readback && mode==E701ProbeMode::Latch,limit};
+    }
+
+    // Armed by the port-window runner for one instruction only.
+    void armE700Sink(bool armed) noexcept {
+        if (probe_) probe_->armE700=armed && !probe_->usedE700;
+    }
+    bool usedE700Sink() const noexcept { return probe_ && probe_->usedE700; }
+
+    unsigned e701Writes() const noexcept { return probe_ ? probe_->writes : 0; }
+    bool e701LimitHit() const noexcept { return probe_ && probe_->blocked; }
+
     void reset() noexcept {
+        if (probe_) { probe_->writes=0; probe_->blocked=false; probe_->armE700=probe_->usedE700=false; }
         regs_.fill(0x00);
         resetSerialState();
     }
@@ -193,7 +219,19 @@ public:
     }
 
     Ic28AccessResult write(uint16_t addr, uint8_t value) {
-        const Ic28AccessResult decision = decoder_.evaluateWrite(addr, mode_);
+        auto decision = decoder_.evaluateWrite(addr, mode_);
+        if (probe_) {
+            if (addr==0xe700 && probe_->armE700) {
+                probe_->armE700=false;
+                probe_->usedE700=true;
+                if (diag_) diag_->onRawWrite(addr,value,Ic28AccessResult::Accepted);
+                return Ic28AccessResult::Accepted;
+            }
+            if (addr!=0xe701) return Ic28AccessResult::PassThrough;
+            probe_->blocked=probe_->writes>=probe_->limit;
+            decision=probe_->blocked ? Ic28AccessResult::Rejected : Ic28AccessResult::Accepted;
+            if (!probe_->blocked) ++probe_->writes;
+        }
 
         if (decision == Ic28AccessResult::PassThrough) {
             return Ic28AccessResult::PassThrough;
@@ -207,6 +245,7 @@ public:
             return Ic28AccessResult::Rejected;
         }
 
+        if (probe_ && probe_->mode==E701ProbeMode::Sink) return Ic28AccessResult::Accepted;
         const uint8_t offset = Ic28AddressDecoder::ioOffset(addr);
         regs_[offset] = value;
 
@@ -218,7 +257,12 @@ public:
     }
 
     Ic28ReadResult read(uint16_t addr) {
-        const Ic28AccessResult decision = decoder_.evaluateRead(addr, mode_);
+        auto decision = decoder_.evaluateRead(addr, mode_);
+        if (probe_) {
+            if (addr!=0xe701) return {};
+            decision=(probe_->readback || probe_->mode==E701ProbeMode::Model)
+                ? Ic28AccessResult::Accepted : Ic28AccessResult::Rejected;
+        }
 
         if (decision == Ic28AccessResult::PassThrough) {
             return {Ic28AccessResult::PassThrough, 0x00};
@@ -243,7 +287,7 @@ public:
     }
 
     void observeBusWrite(uint16_t addr, uint8_t value, bool busAccepted) {
-        if (mode_ != Ic28Mode::Observe || !Ic28AddressDecoder::isIoAddress(addr)) {
+        if ((mode_ != Ic28Mode::Observe && !probe_) || !Ic28AddressDecoder::isIoAddress(addr)) {
             return;
         }
         if (busAccepted) {
@@ -256,7 +300,7 @@ public:
     }
 
     void observeBusRead(uint16_t addr, std::optional<uint8_t> busValue) {
-        if (mode_ != Ic28Mode::Observe || !Ic28AddressDecoder::isIoAddress(addr)) {
+        if ((mode_ != Ic28Mode::Observe && !probe_) || !Ic28AddressDecoder::isIoAddress(addr)) {
             return;
         }
         if (diag_) {
@@ -279,6 +323,16 @@ public:
     }
 
 private:
+    struct Probe {
+        E701ProbeMode mode;
+        bool readback;
+        unsigned limit;
+        unsigned writes=0;
+        bool blocked=false;
+        bool armE700=false;
+        bool usedE700=false;
+    };
+    std::optional<Probe> probe_;
     Ic28Mode mode_ = Ic28Mode::Strict;
     Ic28AddressDecoder decoder_{};
     Ic28ExperimentalMasks masks_{};

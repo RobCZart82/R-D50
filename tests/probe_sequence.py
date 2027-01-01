@@ -768,6 +768,59 @@ class SequenceTests(unittest.TestCase):
                 self.assertIn(b'PC=0104' if 0xfe00 <= addr < 0xff00 else b'PC=0100',
                               result.stdout)
 
+    def test_e701_modes(self):
+        image = self.boundary_image(127)
+        for base in (0, 8192):
+            image[base:base+2] = bytes([253, 0])
+            image[base+253:base+256] = bytes([43, 0, 0x20])
+        image[8192+0xae98:8192+0xae98+3] = bytes([44, 0, 0x21])
+        image[8192+0x2100:8192+0x2106] = bytes([43, 0, 0xa0, 44, 0, 0x80])
+        pos = 8192+0xc000
+        image[pos:pos+3] = bytes([44, 0xf4, 0x81])
+        start = pos+500
+        store = [9, 0xf1, 1, 0xe7]
+        image[start:start+10] = bytes(store + [9, 0xf0, 1, 0xe7] + UNSUPPORTED)
+        def run(*args, status=0):
+            return self.discover(image, status, '--port-window', '--trace-e7', *args)
+        mode = '--e701-mode'
+        rb = '--e701-readback'
+        self.assertEqual(run(), run(mode, 'reject'))
+        self.assertEqual(run().count(b'PC=81f4 SP=0000 bank=6 write=e701 accepted=0'), 4)
+        for args in [(mode,), (mode, 'bad'), (rb,), (mode, 'sink', rb),
+                     (mode, 'model', rb), (mode, 'latch', rb, rb),
+                     (mode, 'sink', mode, 'model')]:
+            self.assertEqual(run(*args, status=2), b'')
+        for args, accepted in [(('sink',), 0), (('latch',), 0),
+                               (('latch', rb), 1), (('model',), 1)]:
+            out = run(mode, *args)
+            self.assertEqual(out.count(b'write=e701 accepted=1'), 4)
+            self.assertEqual(out.count(f'read=e701 accepted={accepted}'.encode()), 4)
+            self.assertEqual(out.count(b'acceptedWrites=1 limitHit=0'), 4)
+        once = '--e700-once'
+        self.assertEqual(run(once, status=2), b'')
+        self.assertEqual(run(mode, 'sink', once, once, status=2), b'')
+        # A second E700 store must fault even after the one permitted store.
+        e700 = [9, 0xf1, 0, 0xe7]
+        image[start+4:start+14] = bytes([0xb9, 1] + e700 + e700)
+        self.assertEqual(run(mode, 'sink').count(b'PC=81fa SP=0000 bank=6 stop=unmapped write=e700'), 4)
+        for name in ('sink', 'latch', 'model'):
+            out = run(mode, name, once)
+            self.assertEqual(out.count(b'write=e700 accepted=1'), 4)
+            self.assertEqual(out.count(b'PC=81fe SP=0000 bank=6 stop=unmapped write=e700'), 4)
+            self.assertEqual(out.count(b'e700Used=1'), 4)
+        image[start+4:start+8] = bytes(e700)
+        self.assertEqual(run(mode, 'sink', once).count(b'e700Used=0'), 4)
+        image[start+4:start+10] = bytes([0xb9, 1] + e700)
+        image[start:start+4] = bytes([9, 0xf1, 2, 0xe7])
+        self.assertEqual(run(mode, 'sink', once).count(b'e700Used=0'), 4)
+        image[start:start+4] = bytes(store)
+        image[start+4:start+7] = bytes([44, 0xf4, 0x81])
+        for name in ('sink', 'latch', 'model'):
+            out = run(mode, name)
+            self.assertEqual(out.count(b'write=e701 accepted=1'), 4*64)
+            self.assertEqual(out.count(b'write=e701 accepted=0'), 4)
+            self.assertEqual(out.count(b'acceptedWrites=64 limitHit=1'), 4)
+
     def test_e7_port_trace(self):
         flag = '--port-window'
         image = self.boundary_image(127)

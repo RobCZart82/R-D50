@@ -94,4 +94,22 @@ int main() {
         }
     }
     CHECK(sink.frames==4080);
+
+    for (auto mode : {E701ProbeMode::Sink, E701ProbeMode::Latch, E701ProbeMode::Model}) {
+        gate.startE701Probe(mode,false,1);
+        CHECK(!bus->write(0xe700,1) && bus->write(0xe702,42));
+        CHECK(!bus->readData(0xe702));
+        const auto leds=sink.leds;
+        CHECK(control(2));
+        CHECK(sink.leds==leds+(mode==E701ProbeMode::Model ? 1u : 0u));
+        CHECK(!control(3) && gate.e701LimitHit() && gate.e701Writes()==1);
+        CHECK(bus->readData(0xe701).has_value()==(mode==E701ProbeMode::Model));
+        gate.setMode(Ic28Mode::Strict);
+        gate.decoder().setStrictReadAllowed(1,true);
+        CHECK(bus->readData(0xe701)==(mode==E701ProbeMode::Sink ? 0 : 2));
+    }
+    gate.startE701Probe(E701ProbeMode::Latch,true,64);
+    CHECK(control(0xa5) && bus->readData(0xe701)==0xa5);
+    gate.reset();
+    CHECK(gate.e701Writes()==0 && bus->readData(0xe701)==0);
 }

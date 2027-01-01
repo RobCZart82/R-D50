@@ -2,6 +2,24 @@
 
 Entries are newest first. [Snapshot index](../archive/README.md) · [Log format](README.md#updating-the-log)
 
+## 2027-01-01 — Compare E701 and isolate the next two writes
+
+Restored the [E701 experiments](IC28.md) from #98 on top of main and added
+a one-instruction E700 control. Tested on Apple Silicon with verified private
+2.22 input. Four reset/poll paths per configuration, 36 runs total. All used
+the experimental P0 ROM selector and scripted F9BF checkpoint.
+
+| Configuration | Completed instructions | Stop PC | Denied write |
+|---|---|---|---|
+| Reject | 11173 / 11175 | 81F4 | E701 |
+| Sink, latch, latch with readback, model | 11175 / 11177 | 81FA | E700 |
+| Same four with --e700-once | 11182 / 11184 | 820D | E000 |
+
+All paths stopped in bank 6 with SP DFF9. The extended trace includes an
+accepted E703 store at 8200. No intervening E701 read distinguished the
+hypotheses. These results establish execution order only. Keep E000 unmapped
+until the board decode and surrounding firmware operations are better understood.
+
 ## 2026-12-30 — Separate the IC28 LCD and reverb paths
 
 The [D-50 Service Notes](https://www.deepsonic.ch/deep/docs_manuals/roland_d-50_service_manual_small.pdf) (May 1987, IC data pp. 7–8 and main board p. 17) show two distinct interfaces on IC28 (HG61H25B18F).
