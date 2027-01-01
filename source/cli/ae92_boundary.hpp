@@ -135,7 +135,8 @@ struct BoundaryRun {
 };
 
 inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
-                           std::optional<Byte> a14Bit={}, bool traceE7=false) {
+                           std::optional<Byte> a14Bit={}, bool traceE7=false,
+                           cli::E701ExperimentConfig config={}) {
     if (a14Bit) std::cout << "Experimental A14=P0." << unsigned(*a14Bit)
                           << " A15=P0.7 A16=P0.5 empty-card=ff\n";
     bool all=true;
@@ -149,6 +150,7 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
         auto session=F8Session::create(*bus,options);
         if (!session) return 2;
         Cpu cpu(*bus);
+        bus->ic28.startE701Probe(config.mode,config.allowReadback,config.maxE701Writes);
         if (traceE7) {
             e7.mirror=mirror;
             e7.polls=polls;
@@ -160,6 +162,7 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
             std::cout << "SFR run mirror=" << mirror << " polls=" << polls << "\n";
         }
         unsigned steps=0, writes=0, changes=0, entry=0;
+        std::optional<unsigned> firstE701;
         Word last=0, pc=cpu.pc, sp=cpu.sp;
         auto stop=Status::ran;
         bus->assumeEmptyCard=a14Bit.has_value();
@@ -175,7 +178,14 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
                 e7.bank=bus->bank;
             }
             if (!entry && writes==127 && pc==0x8000 && bus->firmwareOffset(pc)) entry=steps;
+            const auto prior=bus->ic28.e701Writes();
+            const bool upper=entry && bus->bank==6 && writes==127;
+            bus->ic28.armE700Sink(config.sinkE700Once && upper && pc==0x81fa &&
+                                  prior==1 && firstE701 && steps==*firstE701+2);
             const auto report=session->step(cpu,*bus);
+            bus->ic28.armE700Sink(false);
+            if (upper && pc==0x81f4 && !prior && bus->ic28.e701Writes()==1)
+                firstE701=steps;
             stop=report.status;
             if (stop!=Status::ran) break;
             ++steps;
@@ -198,6 +208,12 @@ inline int tracePortWindow(const Bus& initial, bool traceSfr=false,
                                   stop==Status::unsupported ? "unsupported" : "stack");
         if (cpu.unmappedData)
             std::cout << (cpu.attemptedWrite ? " write=" : " read=") << std::setw(4) << *cpu.unmappedData;
+        if (config.mode!=E701ProbeMode::Reject)
+            std::cout << std::dec << " e701=" << cli::toString(config.mode)
+                      << " readback=" << config.allowReadback
+                      << " acceptedWrites=" << bus->ic28.e701Writes()
+                      << " limitHit=" << bus->ic28.e701LimitHit();
+        if (config.sinkE700Once) std::cout << " e700Used=" << bus->ic28.usedE700Sink();
         std::cout << std::dec << '\n';
         all &= entry!=0;
     }
