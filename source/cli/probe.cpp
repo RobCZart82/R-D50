@@ -168,18 +168,27 @@ int main(int argc, char** argv) {
         std::cin.peek()!=EOF) return 2;
     if (argc>1 && std::string_view(argv[1])=="--port-window") {
         bool traceE7=false;
+        d50::cli::E701ExperimentConfig config;
+        std::optional<d50::cli::E701ProbeMode> selected;
         std::optional<d50::Byte> a14Bit;
         for (int i=2;i<argc;++i) {
             const std::string_view arg(argv[i]);
             if (arg=="--trace-sfr" && !traceSfr) traceSfr=true;
             else if (arg=="--trace-e7" && !traceE7) traceE7=true;
+            else if (arg=="--e701-mode" && !selected && i+1<argc) {
+                selected=d50::cli::parseE701Mode(argv[++i]);
+                if (!selected) return 2;
+                config.mode=*selected;
+            } else if (arg=="--e701-readback" && !config.allowReadback)
+                config.allowReadback=true;
             else if (arg=="--eram-a14" && !a14Bit && i+1<argc) {
                 const std::string_view bit(argv[++i]);
                 if (bit.size()!=1 || bit[0]<'0' || bit[0]>'6' || bit[0]=='5') return 2;
                 a14Bit=d50::Byte(bit[0]-'0');
             } else return 2;
         }
-        return d50::experimental::tracePortWindow(b,traceSfr,a14Bit,traceE7);
+        if (config.allowReadback && config.mode!=d50::E701ProbeMode::Latch) return 2;
+        return d50::experimental::tracePortWindow(b,traceSfr,a14Bit,traceE7,config);
     }
     if (argc>1 && std::string_view(argv[1])=="--compare-8000")
         return argc==2 ? d50::experimental::compareWindow(b) : 2;
